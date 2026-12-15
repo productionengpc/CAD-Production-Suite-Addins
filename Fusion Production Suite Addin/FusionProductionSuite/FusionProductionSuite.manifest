@@ -1,0 +1,13 @@
+{
+  "autodeskProduct": "Fusion",
+  "type": "addin",
+  "id": "b7f2c9a1-4e6d-4a83-9c12-7d5e8f3b2109",
+  "author": "Design & Production Suite",
+  "description": {
+    "": "Unified Design & Production Engineering Suite for Autodesk Fusion: Laser DXF + Etch Mark, Bend Setup, DFM & PEM Hole Audit, Bulk Properties, ECO Revision Diff, Production BOM & Costing, 2D Sheet Nesting, Weldment 1D Bar Nesting & Hardware Kit, Press-Brake Planner, Barcode Job Travelers, Packing/CG Sheet, One-Click Release Pack, and SolidWorks 12-Direction Mouse Gestures."
+  },
+  "version": "1.0.0",
+  "runOnStartup": true,
+  "supportedOS": "windows|mac",
+  "editEnabled": true
+}

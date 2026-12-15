@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Addin Type="Standard">
+  <ClassId>{E4F82A19-7C3D-4B61-A5E2-9D1C8F304B72}</ClassId>
+  <ClientId>{E4F82A19-7C3D-4B61-A5E2-9D1C8F304B72}</ClientId>
+  <DisplayName>Sheet Metal Bend Sequence &amp; Drawing</DisplayName>
+  <Description>Predicts press-brake bend sequences for Sheet Metal parts, writes bend order back to the Flat Pattern, and generates manufacturing-ready drawings with all fonts in Barlow.</Description>
+  <Assembly>SheetMetalBendSequenceAddin.dll</Assembly>
+  <LoadOnStartUp>1</LoadOnStartUp>
+  <UserUnloadable>1</UserUnloadable>
+  <Hidden>0</Hidden>
+  <SupportedSoftwareVersionGreaterThan>28..</SupportedSoftwareVersionGreaterThan>
+  <DataVersion>1</DataVersion>
+  <UserInterfaceVersion>1</UserInterfaceVersion>
+</Addin>

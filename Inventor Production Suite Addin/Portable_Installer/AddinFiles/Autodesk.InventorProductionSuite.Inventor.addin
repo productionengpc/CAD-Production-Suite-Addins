@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Addin Type="Standard">
+  <ClassId>{C2D9F4A1-8B3E-47F2-9A61-5E0D3C7B8214}</ClassId>
+  <ClientId>{C2D9F4A1-8B3E-47F2-9A61-5E0D3C7B8214}</ClientId>
+  <DisplayName>Design &amp; Production Suite</DisplayName>
+  <Description>Unified Autodesk Inventor Design &amp; Production Suite: Sheet Metal DXF Export, Bend Sequence &amp; Drawings, DFM Checker, Bulk iProperties &amp; Routing, Production BOM &amp; Costing, 2D Sheet Nesting, Weldment &amp; Hardware Kitting, and One-Click Release Packager.</Description>
+  <Assembly>InventorProductionSuite.dll</Assembly>
+  <LoadOnStartUp>1</LoadOnStartUp>
+  <UserUnloadable>1</UserUnloadable>
+  <Hidden>0</Hidden>
+  <SupportedSoftwareVersionGreaterThan>28..</SupportedSoftwareVersionGreaterThan>
+  <DataVersion>1</DataVersion>
+  <UserInterfaceVersion>1</UserInterfaceVersion>
+</Addin>

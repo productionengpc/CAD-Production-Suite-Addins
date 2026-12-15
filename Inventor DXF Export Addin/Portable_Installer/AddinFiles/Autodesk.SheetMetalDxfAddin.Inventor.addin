@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Addin Type="Standard">
+  <ClassId>{A7E3C914-6B2F-4D85-9C3A-1E5F82B4D709}</ClassId>
+  <ClientId>{A7E3C914-6B2F-4D85-9C3A-1E5F82B4D709}</ClientId>
+  <DisplayName>Sheet Metal DXF Export</DisplayName>
+  <Description>Exports Sheet Metal flat patterns to laser-ready DXF files with bend-line notches, continuous closed polylines, and assembly batch export.</Description>
+  <Assembly>SheetMetalDxfAddin.dll</Assembly>
+  <LoadOnStartUp>1</LoadOnStartUp>
+  <UserUnloadable>1</UserUnloadable>
+  <Hidden>0</Hidden>
+  <SupportedSoftwareVersionGreaterThan>28..</SupportedSoftwareVersionGreaterThan>
+  <DataVersion>1</DataVersion>
+  <UserInterfaceVersion>1</UserInterfaceVersion>
+</Addin>
