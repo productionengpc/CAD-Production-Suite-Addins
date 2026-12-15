@@ -1,0 +1,71 @@
+name: CAD Production Suite CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  fusion-python-suite:
+    name: Fusion Suite (Compile & Unit Tests)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Compile all Fusion Python modules
+        run: python -m compileall -q "Fusion Production Suite Addin/FusionProductionSuite"
+
+      - name: Run Fusion Suite unit tests
+        run: python "Fusion Production Suite Addin/tests/test_fusion_suite.py"
+
+      - name: Verify Fusion manifest and Barlow typography
+        shell: pwsh
+        run: |
+          $manifest = Get-Content "Fusion Production Suite Addin/FusionProductionSuite/FusionProductionSuite.manifest" -Raw | ConvertFrom-Json
+          if ($manifest.autodeskProduct -ne "Fusion") { throw "Invalid Fusion manifest autodeskProduct" }
+          $xlsx = Get-Content "Fusion Production Suite Addin/FusionProductionSuite/core/xlsx_writer.py" -Raw
+          if ($xlsx -notmatch 'Barlow') { throw "Barlow font missing in Fusion xlsx_writer.py" }
+          $hud = Get-Content "Fusion Production Suite Addin/FusionProductionSuite/modules/gesture_helper_proc.py" -Raw
+          if ($hud -notmatch 'Barlow') { throw "Barlow font missing in Fusion gesture_helper_proc.py" }
+          Write-Host "Fusion manifest and Barlow typography checks passed."
+
+  inventor-suite-integrity:
+    name: Inventor Suite (Manifests, Barlow & Staging Checks)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Inventor XML manifests and project files
+        shell: pwsh
+        run: |
+          $xmlFiles = @(
+            "Inventor Production Suite Addin/InventorProductionSuite/Autodesk.InventorProductionSuite.Inventor.addin",
+            "Inventor Production Suite Addin/InventorProductionSuite/InventorProductionSuite.csproj",
+            "Inventor Production Suite Addin/InventorProductionSuite.Tests/InventorProductionSuite.Tests.csproj",
+            "Inventor Production Suite Addin/Portable_Installer/AddinFiles/Autodesk.InventorProductionSuite.Inventor.addin"
+          )
+          foreach ($f in $xmlFiles) {
+            [void][xml](Get-Content $f -Raw)
+            Write-Host "Valid XML: $f"
+          }
+
+      - name: Verify Barlow typography & Portable Installer staging
+        shell: pwsh
+        run: |
+          $xlsx = Get-Content "Inventor Production Suite Addin/InventorProductionSuite/Core/SimpleXlsxWriter.cs" -Raw
+          if ($xlsx -notmatch 'Barlow') { throw "Barlow font missing in Inventor SimpleXlsxWriter.cs" }
+          $wheel = Get-Content "Inventor Production Suite Addin/InventorProductionSuite/Modules/SwShortcuts/GestureWheelOverlayForm.cs" -Raw
+          if ($wheel -notmatch 'Barlow') { throw "Barlow font missing in Inventor GestureWheelOverlayForm.cs" }
+          $stagedDll = "Inventor Production Suite Addin/Portable_Installer/AddinFiles/InventorProductionSuite.dll"
+          if (!(Test-Path $stagedDll)) { throw "Missing staged DLL in Portable_Installer/AddinFiles" }
+          $strayPdb = Get-ChildItem "Inventor Production Suite Addin/Portable_Installer" -Recurse -Filter "*.pdb"
+          if ($strayPdb) { throw "Unexpected .pdb debug symbols committed inside Portable_Installer" }
+          Write-Host "Inventor integrity & Barlow checks passed."
