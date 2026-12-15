@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to the **CAD Production Suite Add-ins** (Autodesk Inventor 2025+ & Autodesk Fusion) are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [Unreleased]
+
+### Added
+- Proper GitHub version-control setup: `develop` integration branch, `.gitattributes`, `CHANGELOG.md`, GitHub Actions CI workflow, PR/Issue templates, `CODEOWNERS`, and repository labels.
+
+---
+
+## [1.0.0] - 2026-12-15
+
+### Added
+- **Autodesk Inventor 2025+ Unified Suite (`Inventor Production Suite Addin`):**
+  - Combined standalone Sheet Metal DXF Export & Bend Sequence add-ins into one unified **Design & Production** ribbon tab.
+  - Added 13 engineering & manufacturing modules: DFM & Design Checker, PEM & ISO Hole Validator, Drawing QC Auditor, Bulk iProperties & Routing Editor, ECO Revision Diff & Delta DXF Exporter, Production BOM & Costing (`.xlsx`/`.csv`/`.html`), 2D Sheet Nesting, Weldment 1D Bar Nesting & Hardware Pick-List, Press-Brake Capacity Planner, Code-128 Barcode Shop Job Travelers, Packing/Crating & Lifting CG Sheet, Laser Etch DXF Marker, and One-Click Production Release Packager.
+  - Added SolidWorks-style 4/8/12-direction Mouse Gestures, floating `S`-Key Quick Bar, and custom Keyboard Shortcuts with 58 live-verified Inventor 2025 command definitions.
+  - Upgraded the radial Mouse Gesture Wheel to a per-pixel alpha Win32 Layered Window with frosted glass ring, mini vector CAD icons, and interactive click-to-assign customizer.
+  - Enforced **Barlow** typography across all WinForms dialogs, radial HUDs, HTML reports, drawings, and Excel `.xlsx` outputs.
+- **Autodesk Fusion Unified Suite (`Fusion Production Suite Addin`):**
+  - Pure-Python zero-dependency **DESIGN & PRODUCTION** ribbon tab mirroring all sheet-metal, laser DXF/etch, DFM/PEM, bend setup, bulk properties, ECO diff, BOM/costing, 2D nesting, weldment/hardware kitting, press-brake planning, barcode travelers, packing/CG, and one-click release packager workflows.
+  - Isolated zero-GIL native `gdiplus.dll` per-pixel alpha SolidWorks-style 4/8/12-direction Mouse Gesture Wheel (`< 12 ms` start / `< 1 ms` stop) with parent-PID watchdog and 5 trigger modes.
+  - Standalone visual click-the-wheel **Mouse Gestures Customizer** with live Fusion `CommandDefinitions` search, Production Suite command mapping, JSON import/export, and instant UDP hot-reload.
+  - Enforced **Barlow** typography across the GDI+ wheel, visual customizer, HTML reports, and Excel `.xlsx` exports.
