@@ -28,12 +28,14 @@ jobs:
       - name: Verify Fusion manifest and Barlow typography
         shell: pwsh
         run: |
-          $manifest = Get-Content "Fusion Production Suite Addin/FusionProductionSuite/FusionProductionSuite.manifest" -Raw | ConvertFrom-Json
-          if ($manifest.autodeskProduct -ne "Fusion") { throw "Invalid Fusion manifest autodeskProduct" }
+          $manifest = Get-Content "Fusion Production Suite Addin/FusionProductionSuite/FusionProductionSuite.manifest" -Raw | ConvertFrom-Json -AsHashtable
+          if ($manifest["autodeskProduct"] -ne "Fusion") { throw "Invalid Fusion manifest autodeskProduct" }
           $xlsx = Get-Content "Fusion Production Suite Addin/FusionProductionSuite/core/xlsx_writer.py" -Raw
           if ($xlsx -notmatch 'Barlow') { throw "Barlow font missing in Fusion xlsx_writer.py" }
           $hud = Get-Content "Fusion Production Suite Addin/FusionProductionSuite/modules/gesture_helper_proc.py" -Raw
           if ($hud -notmatch 'Barlow') { throw "Barlow font missing in Fusion gesture_helper_proc.py" }
+          $editor = Get-Content "Fusion Production Suite Addin/FusionProductionSuite/modules/gesture_editor_proc.py" -Raw
+          if ($editor -notmatch 'Barlow') { throw "Barlow font missing in Fusion gesture_editor_proc.py" }
           Write-Host "Fusion manifest and Barlow typography checks passed."
 
   inventor-suite-integrity:
