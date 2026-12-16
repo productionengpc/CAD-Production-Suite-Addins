@@ -264,7 +264,6 @@ class FusionGestureEditorApp:
         self._build_ui(initial_ctx if initial_ctx in ENV_OPTIONS else "Design")
         self._populate_gesture_cmds()
         self._populate_sbar_catalog()
-        self._populate_kbd_catalog()
         self._refresh_wheel_and_slot_info()
         self._refresh_sbar_list()
         self._refresh_kbd_tree()
@@ -578,99 +577,100 @@ class FusionGestureEditorApp:
         ).pack(fill=tk.X)
 
     # =====================================================================
-    #  TAB 3: CUSTOM KEYBOARD SHORTCUTS (ANY KEY -> ANY FEATURE)
+    #  TAB 3: CUSTOM KEYBOARD SHORTCUTS (VS CODE / SW UNIFIED TABLE)
     # =====================================================================
     def _build_tab_keyboard(self) -> None:
         tab = tk.Frame(self.notebook, bg="#F8FAFC")
         self.notebook.add(tab, text="3. Custom Keyboard Shortcuts")
 
-        top_bar = tk.Frame(tab, bg="#F1F5F9", height=46, padx=12, pady=7, highlightbackground="#E2E8F0", highlightthickness=1)
+        top_bar = tk.Frame(tab, bg="#F1F5F9", height=48, padx=12, pady=8, highlightbackground="#E2E8F0", highlightthickness=1)
         top_bar.pack(side=tk.TOP, fill=tk.X)
 
         self.var_kbd_enabled = tk.BooleanVar(value=bool(self.profile.get("enable_keyboard_shortcuts", True)))
-        ttk.Checkbutton(top_bar, text="Enable Custom Keyboard Shortcuts", variable=self.var_kbd_enabled, style="Bar.TCheckbutton").pack(side=tk.LEFT, padx=(0, 14))
+        ttk.Checkbutton(top_bar, text="Enable Keyboard Shortcuts", variable=self.var_kbd_enabled, style="Bar.TCheckbutton").pack(side=tk.LEFT, padx=(0, 14))
 
-        ttk.Label(top_bar, text="Press Any Key / Combo:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 6))
-        self.var_kbd_capture = tk.StringVar(value="")
-        self.ent_kbd_capture = tk.Entry(top_bar, textvariable=self.var_kbd_capture, font=("Barlow", 10, "bold"), width=18, relief="solid", bd=1, justify="center", bg="#FFFFFF", fg="#0369A1")
-        self.ent_kbd_capture.pack(side=tk.LEFT, padx=(0, 12), ipady=2)
-        self.ent_kbd_capture.bind("<KeyPress>", self._on_capture_kbd_key)
+        ttk.Label(top_bar, text="Search:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 5))
+        self.var_k_search = tk.StringVar()
+        tk.Entry(top_bar, textvariable=self.var_k_search, font=("Barlow", 10), width=30, relief="solid", bd=1).pack(side=tk.LEFT, padx=(0, 12), ipady=2)
+        self.var_k_search.trace_add("write", lambda *_: self._refresh_kbd_tree())
 
-        ttk.Label(top_bar, text="Scope:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 6))
-        self.var_kbd_scope = tk.StringVar(value="All")
-        ttk.Combobox(top_bar, textvariable=self.var_kbd_scope, state="readonly", width=11, values=SCOPE_OPTIONS).pack(side=tk.LEFT, padx=(0, 12))
+        ttk.Label(top_bar, text="Category:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 5))
+        self.var_k_cat = tk.StringVar(value="All Commands")
+        cmb_kc = ttk.Combobox(top_bar, textvariable=self.var_k_cat, state="readonly", width=20, values=CATEGORIES)
+        cmb_kc.pack(side=tk.LEFT, padx=(0, 12))
+        cmb_kc.bind("<<ComboboxSelected>>", lambda _e: self._refresh_kbd_tree())
 
-        tk.Label(top_bar, text="(Click the box above and press e.g. E, F3, Alt+M, or Ctrl+Shift+D)", bg="#F1F5F9", fg="#64748B", font=("Barlow", 8)).pack(side=tk.LEFT)
+        self.var_k_assigned_only = tk.BooleanVar(value=False)
+        self.chk_k_assigned = ttk.Checkbutton(
+            top_bar,
+            text="Assigned Only (0)",
+            variable=self.var_k_assigned_only,
+            style="Bar.TCheckbutton",
+            command=self._refresh_kbd_tree,
+        )
+        self.chk_k_assigned.pack(side=tk.LEFT, padx=(4, 0))
 
         body = tk.Frame(tab, bg="#F8FAFC")
-        body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=12, pady=10)
+        body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=12, pady=(8, 8))
 
-        left = tk.Frame(body, bg="#F8FAFC", width=570)
-        left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 12))
+        tk.Label(
+            body,
+            text="Tip: Search any feature -> Double-click its row (or press Enter) -> Press your desired key/combo -> Done! Press Delete/Backspace to clear.",
+            bg="#F8FAFC",
+            fg="#475569",
+            font=("Barlow", 9, "italic"),
+            anchor="w",
+        ).pack(fill=tk.X, pady=(0, 6))
 
-        tk.Label(left, text="Active Keyboard Shortcuts (Any Key -> Any Fusion / Suite Feature):", bg="#F8FAFC", fg="#1B365D", font=("Barlow", 10, "bold"), anchor="w").pack(fill=tk.X, pady=(0, 6))
-
-        twrap = tk.Frame(left, bg="#FFFFFF", highlightbackground="#CBD5E1", highlightthickness=1)
+        twrap = tk.Frame(body, bg="#FFFFFF", highlightbackground="#CBD5E1", highlightthickness=1)
         twrap.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
         sb_t = ttk.Scrollbar(twrap, orient=tk.VERTICAL)
         self.tree_kbd = ttk.Treeview(
             twrap,
-            columns=("key", "label", "cmd", "scope"),
+            columns=("name", "cat", "key", "scope", "cmd"),
             show="headings",
             selectmode="browse",
             yscrollcommand=sb_t.set,
         )
-        self.tree_kbd.heading("key", text="Shortcut Key")
-        self.tree_kbd.heading("label", text="Command Name")
-        self.tree_kbd.heading("cmd", text="Fusion Command ID")
+        self.tree_kbd.heading("name", text="Command / Feature")
+        self.tree_kbd.heading("cat", text="Category")
+        self.tree_kbd.heading("key", text="Assigned Shortcut Key")
         self.tree_kbd.heading("scope", text="Scope")
-        self.tree_kbd.column("key", width=115, anchor="center")
-        self.tree_kbd.column("label", width=185, anchor="w")
-        self.tree_kbd.column("cmd", width=170, anchor="w")
-        self.tree_kbd.column("scope", width=75, anchor="center")
+        self.tree_kbd.heading("cmd", text="Fusion Command ID")
+        self.tree_kbd.column("name", width=310, anchor="w")
+        self.tree_kbd.column("cat", width=165, anchor="w")
+        self.tree_kbd.column("key", width=155, anchor="center")
+        self.tree_kbd.column("scope", width=95, anchor="center")
+        self.tree_kbd.column("cmd", width=210, anchor="w")
+        self.tree_kbd.tag_configure("assigned", background="#EFF6FF", foreground="#0369A1", font=("Barlow", 10, "bold"))
+        self.tree_kbd.tag_configure("unassigned", background="#FFFFFF", foreground="#1E293B", font=("Barlow", 10))
         sb_t.config(command=self.tree_kbd.yview)
         sb_t.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree_kbd.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
-        tk.Button(
-            left, text="Remove Selected Shortcut", command=self._remove_kbd_shortcut,
-            bg="#FEF2F2", fg="#B91C1C", relief="solid", bd=1,
-            font=("Barlow", 9, "bold"), pady=5, cursor="hand2"
-        ).pack(fill=tk.X)
+        self.tree_kbd.bind("<Double-Button-1>", lambda _e: self._prompt_bind_selected_kbd_row())
+        self.tree_kbd.bind("<Return>", lambda _e: self._prompt_bind_selected_kbd_row())
+        self.tree_kbd.bind("<Delete>", lambda _e: self._clear_selected_kbd_row())
+        self.tree_kbd.bind("<BackSpace>", lambda _e: self._clear_selected_kbd_row())
 
-        tk.Frame(body, bg="#E2E8F0", width=1).pack(side=tk.LEFT, fill=tk.Y, padx=(0, 12))
-
-        right = tk.Frame(body, bg="#F8FAFC", width=480)
-        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-
-        frow = tk.Frame(right, bg="#F8FAFC")
-        frow.pack(fill=tk.X, pady=(0, 6))
-        tk.Label(frow, text="Filter:", bg="#F8FAFC", fg="#334155", font=("Barlow", 9, "bold")).pack(side=tk.LEFT, padx=(0, 6))
-        self.var_k_cat = tk.StringVar(value="All Commands")
-        cmb_kc = ttk.Combobox(frow, textvariable=self.var_k_cat, state="readonly", width=18, values=CATEGORIES)
-        cmb_kc.pack(side=tk.LEFT, padx=(0, 8))
-        cmb_kc.bind("<<ComboboxSelected>>", lambda _e: self._populate_kbd_catalog())
-
-        tk.Label(frow, text="Search:", bg="#F8FAFC", fg="#334155", font=("Barlow", 9, "bold")).pack(side=tk.LEFT, padx=(0, 6))
-        self.var_k_search = tk.StringVar()
-        tk.Entry(frow, textvariable=self.var_k_search, font=("Barlow", 10), relief="solid", bd=1).pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=3)
-        self.var_k_search.trace_add("write", lambda *_: self._populate_kbd_catalog())
-
-        rwrap = tk.Frame(right, bg="#FFFFFF", highlightbackground="#CBD5E1", highlightthickness=1)
-        rwrap.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
-        sb_k = ttk.Scrollbar(rwrap, orient=tk.VERTICAL)
-        self.lst_k_catalog = tk.Listbox(rwrap, yscrollcommand=sb_k.set, font=("Barlow", 10), bg="#FFFFFF", fg="#0F172A", selectbackground="#0284C7", selectforeground="#FFFFFF", activestyle="none", bd=0, highlightthickness=0)
-        sb_k.config(command=self.lst_k_catalog.yview)
-        sb_k.pack(side=tk.RIGHT, fill=tk.Y)
-        self.lst_k_catalog.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=4, pady=4)
-        self.lst_k_catalog.bind("<Double-Button-1>", lambda _e: self._bind_kbd_shortcut())
+        bottom_row = tk.Frame(body, bg="#F8FAFC")
+        bottom_row.pack(fill=tk.X)
 
         tk.Button(
-            right, text="Bind Key Combo to Selected Feature",
-            command=self._bind_kbd_shortcut, bg="#0284C7", fg="#FFFFFF",
+            bottom_row, text="Set / Change Key... (Double-Click Row)",
+            command=self._prompt_bind_selected_kbd_row, bg="#0284C7", fg="#FFFFFF",
             activebackground="#0369A1", activeforeground="#FFFFFF", relief="flat",
-            font=("Barlow", 10, "bold"), pady=7, cursor="hand2"
-        ).pack(fill=tk.X)
+            font=("Barlow", 10, "bold"), padx=16, pady=6, cursor="hand2"
+        ).pack(side=tk.LEFT, padx=(0, 8))
+
+        tk.Button(
+            bottom_row, text="Clear Key",
+            command=self._clear_selected_kbd_row, bg="#FEF2F2", fg="#B91C1C",
+            relief="solid", bd=1, font=("Barlow", 9, "bold"), padx=14, pady=5, cursor="hand2"
+        ).pack(side=tk.LEFT)
+
+        self.lbl_kbd_status = tk.Label(bottom_row, text="", bg="#F8FAFC", fg="#475569", font=("Barlow", 9), anchor="e")
+        self.lbl_kbd_status.pack(side=tk.RIGHT)
 
     # =====================================================================
     #  TAB 1 LOGIC (MOUSE GESTURES)
@@ -829,66 +829,208 @@ class FusionGestureEditorApp:
             self.lst_sbar_items.selection_set(j)
 
     # =====================================================================
-    #  TAB 3 LOGIC (CUSTOM KEYBOARD SHORTCUTS)
+    #  TAB 3 LOGIC (UNIFIED VS CODE / SOLIDWORKS SHORTCUT TABLE)
     # =====================================================================
-    def _on_capture_kbd_key(self, event: tk.Event) -> str:
-        combo = _tk_event_to_combo(event)
-        if combo:
-            if combo == "Escape":
-                self.var_kbd_capture.set("")
-            else:
-                self.var_kbd_capture.set(combo)
-        return "break"
-
-    def _populate_kbd_catalog(self) -> None:
-        self._filtered_kbd_cmds = self._filter_catalog(self.var_k_cat.get(), self.var_k_search.get())
-        self.lst_k_catalog.delete(0, tk.END)
-        for e in self._filtered_kbd_cmds:
-            self.lst_k_catalog.insert(tk.END, f"[{e.get('category', 'Fusion')}]  {e.get('name', '')}   —   {e.get('cmd', '')}")
-
     def _refresh_kbd_tree(self) -> None:
+        cat = self.var_k_cat.get()
+        q = self.var_k_search.get().strip().lower()
+        assigned_only = bool(self.var_k_assigned_only.get())
+
+        bindings = self.profile.get("keyboard_shortcuts", [])
+        by_cmd: Dict[str, dict] = {}
+        for b in bindings:
+            c = str(b.get("cmd", "")).strip()
+            if c and c.lower() not in by_cmd:
+                by_cmd[c.lower()] = b
+
+        # Deduplicate catalog by command ID (skip SW Gesture Defaults duplicate wrapper unless filtered)
+        merged: List[Dict[str, str]] = []
+        seen_cmds: set[str] = set()
+        for entry in self.all_commands:
+            cid = str(entry.get("cmd", "")).strip()
+            ecat = str(entry.get("category", ""))
+            if not cid:
+                continue
+            if cat == "All Commands" and ecat == "SW Gesture Defaults":
+                continue
+            if cat != "All Commands" and ecat != cat:
+                continue
+            key_l = cid.lower()
+            if key_l in seen_cmds:
+                continue
+            seen_cmds.add(key_l)
+            merged.append(entry)
+
+        # Ensure any custom binding not in catalog still appears
+        for b in bindings:
+            cid = str(b.get("cmd", "")).strip()
+            if cid and cid.lower() not in seen_cmds and cat == "All Commands":
+                seen_cmds.add(cid.lower())
+                merged.append({"cmd": cid, "name": str(b.get("label", cid)), "label": str(b.get("label", cid)), "category": "Custom"})
+
+        filtered: List[Dict[str, str]] = []
+        for entry in merged:
+            cid_l = entry["cmd"].lower()
+            b = by_cmd.get(cid_l)
+            if assigned_only and b is None:
+                continue
+            if q:
+                hay = f"{entry.get('name', '')} {entry.get('cmd', '')} {entry.get('category', '')} {b.get('key', '') if b else ''}".lower()
+                if q not in hay:
+                    continue
+            filtered.append(entry)
+
+        # Float assigned shortcuts to top so active keys are immediately visible
+        filtered.sort(key=lambda e: (0 if e["cmd"].lower() in by_cmd else 1, e.get("name", "").lower()))
+        self._filtered_kbd_cmds = filtered[:350]
+
         for row_id in self.tree_kbd.get_children():
             self.tree_kbd.delete(row_id)
-        for idx, b in enumerate(self.profile.get("keyboard_shortcuts", [])):
-            self.tree_kbd.insert("", tk.END, iid=str(idx), values=(b.get("key", ""), b.get("label", ""), b.get("cmd", ""), b.get("context", "All")))
 
-    def _bind_kbd_shortcut(self) -> None:
-        key_combo = self.var_kbd_capture.get().strip()
-        if not key_combo:
-            messagebox.showwarning("Press a Key First", "Click the 'Press Any Key / Combo' box at the top and press the keyboard key you want to assign (e.g. E, F3, Alt+M, or Ctrl+Shift+D).", parent=self.root)
-            self.ent_kbd_capture.focus_set()
-            return
-        sel = self.lst_k_catalog.curselection()
-        if not sel:
-            messagebox.showwarning("Select a Feature", "Select a Fusion or Production Suite feature from the list on the right first.", parent=self.root)
-            return
-        entry = self._filtered_kbd_cmds[sel[0]]
-        scope = self.var_kbd_scope.get() if self.var_kbd_scope.get() in SCOPE_OPTIONS else "All"
+        for idx, entry in enumerate(self._filtered_kbd_cmds):
+            b = by_cmd.get(entry["cmd"].lower())
+            key_str = b.get("key", "") if b else "—"
+            scope_str = b.get("context", "All") if b else ""
+            tag = "assigned" if b else "unassigned"
+            self.tree_kbd.insert(
+                "", tk.END, iid=str(idx),
+                values=(entry.get("name", ""), entry.get("category", ""), key_str, scope_str, entry.get("cmd", "")),
+                tags=(tag,),
+            )
+
+        self.chk_k_assigned.config(text=f"Assigned Only ({len(bindings)})")
+        self.lbl_kbd_status.config(text=f"Showing {len(self._filtered_kbd_cmds)} of {len(merged)} features  •  {len(bindings)} shortcut(s) assigned")
+
+    def _assign_kbd_binding(self, entry: Dict[str, str], key_combo: str, scope: str = "All", confirm_conflict: bool = True) -> bool:
         bindings = self.profile.setdefault("keyboard_shortcuts", [])
+        cid = entry.get("cmd", "").strip()
+        cname = entry.get("name") or entry.get("label", cid)
 
-        # Replace existing binding for the same key + scope cleanly
-        bindings[:] = [
-            b for b in bindings
-            if not (b.get("key", "").lower() == key_combo.lower() and b.get("context", "All") == scope)
-        ]
-        bindings.append({
-            "key": key_combo,
-            "cmd": entry.get("cmd", ""),
-            "label": entry.get("name") or entry.get("label", ""),
-            "context": scope,
-        })
-        self.var_kbd_capture.set("")
+        conflict = next(
+            (b for b in bindings
+             if b.get("key", "").lower() == key_combo.lower()
+             and b.get("context", "All") == scope
+             and b.get("cmd", "").lower() != cid.lower()),
+            None,
+        )
+        if conflict is not None:
+            if confirm_conflict:
+                ok = messagebox.askyesno(
+                    "Shortcut Conflict",
+                    f"'{key_combo}' (Scope: {scope}) is currently assigned to '{conflict.get('label', conflict.get('cmd', ''))}'.\n\nReassign '{key_combo}' to '{cname}'?",
+                    parent=self.root,
+                )
+                if not ok:
+                    return False
+            bindings.remove(conflict)
+
+        bindings[:] = [b for b in bindings if b.get("cmd", "").lower() != cid.lower()]
+        bindings.append({"key": key_combo, "cmd": cid, "label": cname, "context": scope})
         self._refresh_kbd_tree()
+        return True
 
-    def _remove_kbd_shortcut(self) -> None:
+    def _clear_selected_kbd_row(self) -> None:
         sel = self.tree_kbd.selection()
         if not sel:
             return
         idx = int(sel[0])
+        if idx < 0 or idx >= len(self._filtered_kbd_cmds):
+            return
+        cid = self._filtered_kbd_cmds[idx].get("cmd", "").lower()
         bindings = self.profile.get("keyboard_shortcuts", [])
-        if 0 <= idx < len(bindings):
-            bindings.pop(idx)
+        before = len(bindings)
+        bindings[:] = [b for b in bindings if b.get("cmd", "").lower() != cid]
+        if len(bindings) != before:
             self._refresh_kbd_tree()
+
+    def _prompt_bind_selected_kbd_row(self) -> None:
+        sel = self.tree_kbd.selection()
+        if not sel:
+            return
+        idx = int(sel[0])
+        if idx < 0 or idx >= len(self._filtered_kbd_cmds):
+            return
+        entry = self._filtered_kbd_cmds[idx]
+        cid = entry.get("cmd", "")
+        cname = entry.get("name") or entry.get("label", cid)
+        existing = next((b for b in self.profile.get("keyboard_shortcuts", []) if b.get("cmd", "").lower() == cid.lower()), None)
+        cur_key = existing.get("key", "") if existing else ""
+        cur_scope = existing.get("context", "All") if existing else "All"
+
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Assign Keyboard Shortcut")
+        dlg.geometry("460x250")
+        dlg.resizable(False, False)
+        dlg.configure(bg="#F8FAFC")
+        dlg.transient(self.root)
+        dlg.grab_set()
+
+        # Center over parent window
+        self.root.update_idletasks()
+        px = self.root.winfo_rootx() + (self.root.winfo_width() - 460) // 2
+        py = self.root.winfo_rooty() + (self.root.winfo_height() - 250) // 2
+        dlg.geometry(f"460x250+{max(20, px)}+{max(20, py)}")
+
+        hdr = tk.Frame(dlg, bg="#1B365D", height=54, padx=14, pady=7)
+        hdr.pack(side=tk.TOP, fill=tk.X)
+        hdr.pack_propagate(False)
+        tk.Label(hdr, text=cname, bg="#1B365D", fg="#FFFFFF", font=("Barlow", 12, "bold"), anchor="w").pack(fill=tk.X)
+        tk.Label(hdr, text=cid, bg="#1B365D", fg="#CBD5E1", font=("Barlow", 8), anchor="w").pack(fill=tk.X)
+
+        body = tk.Frame(dlg, bg="#F8FAFC", padx=18, pady=12)
+        body.pack(fill=tk.BOTH, expand=True)
+
+        prompt_txt = f"Current: {cur_key}  —  press new key now..." if cur_key else "Press desired key or combo now..."
+        box = tk.Label(
+            body, text=prompt_txt, bg="#FFFFFF", fg="#0284C7",
+            font=("Barlow", 12, "bold"), height=2, relief="solid", bd=1
+        )
+        box.pack(fill=tk.X, pady=(0, 10))
+
+        srow = tk.Frame(body, bg="#F8FAFC")
+        srow.pack(fill=tk.X, pady=(0, 6))
+        tk.Label(srow, text="Active Scope:", bg="#F8FAFC", fg="#334155", font=("Barlow", 9, "bold")).pack(side=tk.LEFT, padx=(0, 8))
+        var_scope = tk.StringVar(value=cur_scope if cur_scope in SCOPE_OPTIONS else "All")
+        ttk.Combobox(srow, textvariable=var_scope, state="readonly", width=14, values=SCOPE_OPTIONS).pack(side=tk.LEFT)
+
+        tk.Label(body, text="Examples: Q, F3, Alt+F, Ctrl+Shift+D  •  Backspace/Delete = Clear  •  Esc = Cancel", bg="#F8FAFC", fg="#64748B", font=("Barlow", 8)).pack(anchor="w", pady=(0, 8))
+
+        result = {"action": "cancel", "key": ""}
+
+        def _on_clear() -> None:
+            result["action"] = "clear"
+            dlg.destroy()
+
+        def _on_key(ev: tk.Event) -> str:
+            combo = _tk_event_to_combo(ev)
+            if not combo:
+                return "break"
+            if combo == "Escape":
+                result["action"] = "cancel"
+                dlg.destroy()
+                return "break"
+            if combo in ("Backspace", "Delete"):
+                result["action"] = "clear"
+                dlg.destroy()
+                return "break"
+            result["action"] = "set"
+            result["key"] = combo
+            dlg.destroy()
+            return "break"
+
+        brow = tk.Frame(body, bg="#F8FAFC")
+        brow.pack(fill=tk.X, side=tk.BOTTOM)
+        tk.Button(brow, text="Cancel (Esc)", command=dlg.destroy, bg="#FFFFFF", fg="#334155", relief="solid", bd=1, font=("Barlow", 9), padx=10, pady=3, cursor="hand2").pack(side=tk.RIGHT)
+        tk.Button(brow, text="Clear Key", command=_on_clear, bg="#FEF2F2", fg="#B91C1C", relief="solid", bd=1, font=("Barlow", 9, "bold"), padx=10, pady=3, cursor="hand2").pack(side=tk.RIGHT, padx=(0, 8))
+
+        dlg.bind("<KeyPress>", _on_key)
+        dlg.focus_force()
+        self.root.wait_window(dlg)
+
+        if result["action"] == "clear":
+            self._clear_selected_kbd_row()
+        elif result["action"] == "set" and result["key"]:
+            self._assign_kbd_binding(entry, result["key"], scope=var_scope.get(), confirm_conflict=True)
 
     # =====================================================================
     #  FOOTER ACTIONS (RESET / IMPORT / EXPORT / SAVE & APPLY)
@@ -1022,14 +1164,13 @@ def main() -> None:
     _start_parent_watchdog(parent_pid, root)
 
     if smoke:
-        # Exercise all 3 tabs: wheel render, S-Key bar, and custom keyboard shortcut binding
+        # Exercise all 3 tabs: wheel render, S-Key bar, and unified VS Code-style shortcut binding
         app._selected_sector = 3
         app._refresh_wheel_and_slot_info()
         assert app._wheel_photo is not None and app._wheel_photo.width() == app.WHEEL_CANVAS_SIZE
-        app.var_kbd_capture.set("F4")
-        app.lst_k_catalog.selection_set(0)
-        app._bind_kbd_shortcut()
-        assert any(b["key"] == "F4" for b in app.profile["keyboard_shortcuts"])
+        assert len(app._filtered_kbd_cmds) > 20
+        ok = app._assign_kbd_binding(app._filtered_kbd_cmds[0], "F4", scope="All", confirm_conflict=False)
+        assert ok and any(b["key"] == "F4" for b in app.profile["keyboard_shortcuts"])
         app._on_close()
         return
 

@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Changed
+- **Unified VS Code / SolidWorks Keyboard Shortcuts UI (Both Inventor & Fusion):** Replaced the multi-panel Tab 3 layout in `ShortcutsManagerDialog.cs` (Inventor) and `gesture_editor_proc.py` (Fusion) with a single searchable feature table, `Assigned Only (N)` toggle, and a centered Barlow **Press Key** popup — just search a feature, double-click its row, press any key or combo, and you're done (with automatic conflict detection and one-key `Backspace`/`Delete` clearing).
 - **Fusion Mouse Gesture Wheel (`gesture_helper_proc.py`, `sw_gestures_fusion.py`):** Matched Autodesk Inventor's reference `GestureWheelOverlayForm` & `GestureVectorIcons` pixel-for-pixel — added Per-Monitor High-DPI awareness, frosted vertical/diagonal GDI+ `LinearGradientBrush` fills, all 24 rounded-cap vector CAD icons, exact Barlow point sizing (`6.6pt`/`7.6pt`/`7.0pt`/`8.8pt`) with `NoWrap` + ellipsis micro-labels, white-rimmed directional pointer dot, `HWND_TOPMOST` z-order enforcement, live context-sync redraw on workspace switch, and 8-direction slot alignment.
 
 ### Added
