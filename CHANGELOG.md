@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Fusion Mouse Gesture Wheel (`gesture_helper_proc.py`, `sw_gestures_fusion.py`):** Matched Autodesk Inventor's reference `GestureWheelOverlayForm` & `GestureVectorIcons` pixel-for-pixel — added Per-Monitor High-DPI awareness, frosted vertical/diagonal GDI+ `LinearGradientBrush` fills, all 24 rounded-cap vector CAD icons, exact Barlow point sizing (`6.6pt`/`7.6pt`/`7.0pt`/`8.8pt`) with `NoWrap` + ellipsis micro-labels, white-rimmed directional pointer dot, `HWND_TOPMOST` z-order enforcement, live context-sync redraw on workspace switch, and 8-direction slot alignment.
 
 ### Added
+- **Fusion Custom Keyboard Shortcuts & Floating S-Key Quick Bar (`gesture_editor_proc.py`, `gesture_helper_proc.py`, `sw_gestures_fusion.py`, `FusionProductionSuite.py`):** Upgraded Fusion's customizer to the full 3-tab Barlow manager matching Inventor (`1. Mouse Gestures`, `2. SolidWorks 'S'-Key Quick Bar`, `3. Custom Keyboard Shortcuts`), allowing users to bind any keyboard key or key combo to any Fusion or Production Suite feature with optional environment scoping, native GDI+ floating S-Key Quick Bar, zero-GIL `WH_KEYBOARD_LL` hook, and instant UDP hot-reload.
 - Proper GitHub version-control setup: `develop` integration branch, `.gitattributes`, `CHANGELOG.md`, GitHub Actions CI workflow, PR/Issue templates, `CODEOWNERS`, and repository labels.
 
 ---

@@ -121,6 +121,9 @@ class _GestureCustomEventHandler(adsk.core.CustomEventHandler):
                 if _gesture_service:
                     _gesture_service.send_context_to_helper(detect_fusion_context(_app))
                 return
+            req_ctx = str(data.get("req_ctx", "All") or "All")
+            if req_ctx != "All" and detect_fusion_context(_app) != req_ctx:
+                return
             cmd_alias = data.get("cmd", "")
             sector = int(data.get("sector", -1))
             prof = _gesture_service.profile if _gesture_service else load_gesture_profile()
@@ -520,8 +523,8 @@ def run(context):
         _register_btn(p_rel, "FPS_PackingCg", "Packing & Lifting CG", "Calculate shipping crate dimensions, gross weight, CBM volume & lifting CG balance.", "packing", _cmd_packing_cg)
         _register_btn(p_rel, "FPS_ReleasePack", "One-Click Release Pack", "Generate full revision-stamped production release folder with all deliverables & manifest.", "release", _cmd_one_click_release)
 
-        p_sw = make_panel("FPS_Panel_Gestures", "Mouse Gestures")
-        _register_btn(p_sw, "FPS_SwGestures", "SW 12-Dir Gestures", "Toggle or configure SolidWorks 12-direction Mouse Gestures (Right-Click + Drag).", "gestures", _cmd_gesture_settings)
+        p_sw = make_panel("FPS_Panel_Gestures", "Gestures & Shortcuts")
+        _register_btn(p_sw, "FPS_SwGestures", "Gestures & Shortcuts", "Configure SolidWorks 4/8/12-direction Mouse Gestures, floating 'S'-Key Quick Bar, and Custom Keyboard Shortcuts for any Fusion or Suite feature.", "gestures", _cmd_gesture_settings)
 
         # Register CustomEvent + start SolidWorks 12-Direction Mouse Gestures service
         try:
