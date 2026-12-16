@@ -23,8 +23,13 @@ import threading
 import time
 
 SYNTHETIC_TAG = 0x46505347
+WH_KEYBOARD_LL = 13
 WH_MOUSE_LL = 14
+WM_ACTIVATE = 0x0006
+WM_KEYDOWN = 0x0100
+WM_SYSKEYDOWN = 0x0104
 WM_MOUSEMOVE = 0x0200
+WM_LBUTTONDOWN = 0x0201
 WM_RBUTTONDOWN = 0x0204
 WM_RBUTTONUP = 0x0205
 WM_MBUTTONDOWN = 0x0207
@@ -70,6 +75,20 @@ HHOOK = ctypes.c_void_p
 
 class MSLLHOOKSTRUCT(ctypes.Structure):
     _fields_ = [("pt", wintypes.POINT), ("mouseData", wintypes.DWORD), ("flags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+
+class KBDLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [("vkCode", wintypes.DWORD), ("scanCode", wintypes.DWORD), ("flags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+
+class GUITHREADINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD),
+        ("hwndActive", wintypes.HWND), ("hwndFocus", wintypes.HWND),
+        ("hwndCapture", wintypes.HWND), ("hwndMenuOwner", wintypes.HWND),
+        ("hwndMoveSize", wintypes.HWND), ("hwndCaret", wintypes.HWND),
+        ("rcCaret", wintypes.RECT),
+    ]
 
 
 class MOUSEINPUT(ctypes.Structure):
@@ -163,6 +182,18 @@ _user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 _user32.GetWindowTextW.restype = ctypes.c_int
 _user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 _user32.GetWindowRect.restype = wintypes.BOOL
+_user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+_user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+_user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GUITHREADINFO)]
+_user32.GetGUIThreadInfo.restype = wintypes.BOOL
+_user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+_user32.GetClassNameW.restype = ctypes.c_int
+_user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+_user32.GetCursorPos.restype = wintypes.BOOL
+_user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+_user32.GetSystemMetrics.restype = ctypes.c_int
+_user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+_user32.SetForegroundWindow.restype = wintypes.BOOL
 _user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
 _user32.GetAsyncKeyState.restype = ctypes.c_short
 _user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
@@ -261,6 +292,39 @@ def active_slot_indices(direction_count: int) -> list[int]:
 
 def argb(a: int, r: int, g: int, b: int) -> int:
     return ((a & 0xFF) << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF)
+
+
+def vk_to_combo(vk: int, ctrl: bool, shift: bool, alt: bool) -> str:
+    """Converts a Windows virtual-key code + modifiers into a canonical shortcut string (e.g. 'Ctrl+Shift+D', 'F3', 'S')."""
+    if vk in (0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C):
+        return ""
+    key_name = ""
+    if 0x41 <= vk <= 0x5A:
+        key_name = chr(vk)
+    elif 0x30 <= vk <= 0x39:
+        key_name = chr(vk)
+    elif 0x70 <= vk <= 0x7B:
+        key_name = f"F{vk - 0x6F}"
+    else:
+        special = {
+            0x20: "Space", 0x09: "Tab", 0x1B: "Escape", 0x0D: "Enter", 0x08: "Backspace",
+            0x2D: "Insert", 0x2E: "Delete", 0x24: "Home", 0x23: "End",
+            0x21: "PageUp", 0x22: "PageDown", 0x25: "Left", 0x26: "Up", 0x27: "Right", 0x28: "Down",
+            0xBD: "-", 0xBB: "=", 0xDB: "[", 0xDD: "]", 0xBA: ";", 0xDE: "'",
+            0xBC: ",", 0xBE: ".", 0xBF: "/", 0xC0: "`", 0xDC: "\\",
+        }
+        key_name = special.get(vk, "")
+    if not key_name:
+        return ""
+    parts: list[str] = []
+    if ctrl:
+        parts.append("Ctrl")
+    if shift:
+        parts.append("Shift")
+    if alt:
+        parts.append("Alt")
+    parts.append(key_name)
+    return "+".join(parts)
 
 
 def compute_sector(dx: float, dy: float, n: int, cancel_r: float) -> int:
@@ -724,6 +788,95 @@ class GdipWheelRenderer:
         rgb[2::3] = raw[0::3]
         return f"P6\n{sz} {sz}\n255\n".encode("ascii") + bytes(rgb)
 
+    def calc_sbar_layout(self, items: list[dict]) -> tuple[int, int, int, int, int, int, int]:
+        cols = 4
+        rows = max(1, (len(items) + cols - 1) // cols)
+        pad = 10
+        header_h = 28
+        tile_w = 82
+        tile_h = 56
+        gap = 6
+        w = pad * 2 + cols * tile_w + (cols - 1) * gap
+        h = header_h + pad * 2 + rows * tile_h + (rows - 1) * gap
+        return w, h, cols, pad, header_h, tile_w, tile_h
+
+    def render_sbar_to_layered_window(
+        self, hwnd: int, x: int, y: int, ctx: str, sbar_key: str, items: list[dict], hover_idx: int
+    ) -> tuple[int, int, int, int]:
+        w, h, cols, pad, header_h, tile_w, tile_h = self.calc_sbar_layout(items)
+        gap = 6
+        scr_w = max(800, int(_user32.GetSystemMetrics(0)))
+        scr_h = max(600, int(_user32.GetSystemMetrics(1)))
+        left = max(10, min(scr_w - w - 10, int(x - w // 2)))
+        top = max(10, min(scr_h - h - 10, int(y - 24)))
+
+        bmp = ctypes.c_void_p()
+        _gdip.GdipCreateBitmapFromScan0(w, h, 0, 0xE200B, None, ctypes.byref(bmp))
+        g = ctypes.c_void_p()
+        _gdip.GdipGetImageGraphicsContext(bmp, ctypes.byref(g))
+        _gdip.GdipSetSmoothingMode(g, 4)
+        _gdip.GdipSetPixelOffsetMode(g, 4)
+        _gdip.GdipSetTextRenderingHint(g, 4)
+        _gdip.GdipGraphicsClear(g, 0)
+
+        # Card body + crisp border
+        b_bg = self._brush(argb(246, 248, 250, 252))
+        b_hdr = self._brush(argb(255, 27, 54, 93))
+        p_bdr = self._pen(argb(240, 148, 163, 184), 1.4)
+        _gdip.GdipFillRectangle(g, b_bg, 1.0, 1.0, float(w - 2), float(h - 2))
+        _gdip.GdipFillRectangle(g, b_hdr, 1.0, 1.0, float(w - 2), float(header_h))
+        _gdip.GdipDrawRectangle(g, p_bdr, 1.0, 1.0, float(w - 2), float(h - 2))
+
+        b_white = self._brush(argb(255, 255, 255, 255))
+        rf_hdr = RectF(8.0, 2.0, float(w - 16), float(header_h - 4))
+        _gdip.GdipDrawString(g, f"{ctx.upper()} — QUICK BAR ({sbar_key})", -1, self._font_ctx, ctypes.byref(rf_hdr), self._sf_nowrap, b_white)
+
+        # Tiles
+        b_tile = self._brush(argb(255, 255, 255, 255))
+        b_hot = self._brush(argb(255, 2, 132, 199))
+        p_tile = self._pen(argb(210, 203, 213, 225), 1.0)
+        p_hot = self._pen(argb(255, 3, 105, 161), 1.4)
+        b_dark = self._brush(argb(245, 15, 23, 42))
+
+        for idx, item in enumerate(items):
+            r = idx // cols
+            c = idx % cols
+            tx = float(pad + c * (tile_w + gap))
+            ty = float(header_h + pad + r * (tile_h + gap))
+            hot = idx == hover_idx
+            _gdip.GdipFillRectangle(g, b_hot if hot else b_tile, tx, ty, float(tile_w), float(tile_h))
+            _gdip.GdipDrawRectangle(g, p_hot if hot else p_tile, tx, ty, float(tile_w), float(tile_h))
+            lbl = str(item.get("label", "")).strip()
+            cmd = str(item.get("cmd", "")).strip()
+            self._draw_mini_icon(g, f"{lbl} {cmd}", tx + tile_w * 0.5, ty + 19.0, 9.0, hot)
+            rf = RectF(tx + 3.0, ty + 34.0, float(tile_w - 6), 18.0)
+            _gdip.GdipDrawString(g, lbl[:12], -1, self._font_micro_8, ctypes.byref(rf), self._sf_nowrap, b_white if hot else b_dark)
+
+        for b in (b_bg, b_hdr, b_white, b_tile, b_hot, b_dark):
+            _gdip.GdipDeleteBrush(b)
+        for p in (p_bdr, p_tile, p_hot):
+            _gdip.GdipDeletePen(p)
+
+        hbitmap = wintypes.HBITMAP()
+        _gdip.GdipCreateHBITMAPFromBitmap(bmp, ctypes.byref(hbitmap), 0)
+        screen_dc = _user32.GetDC(None)
+        mem_dc = _gdi32.CreateCompatibleDC(screen_dc)
+        old_obj = _gdi32.SelectObject(mem_dc, hbitmap)
+        try:
+            dst_pt = wintypes.POINT(left, top)
+            win_sz = SIZE(w, h)
+            src_pt = wintypes.POINT(0, 0)
+            blend = BLENDFUNCTION(AC_SRC_OVER, 0, 255, AC_SRC_ALPHA)
+            _user32.UpdateLayeredWindow(hwnd, screen_dc, ctypes.byref(dst_pt), ctypes.byref(win_sz), mem_dc, ctypes.byref(src_pt), 0, ctypes.byref(blend), ULW_ALPHA)
+        finally:
+            _gdi32.SelectObject(mem_dc, old_obj)
+            _gdi32.DeleteObject(hbitmap)
+            _gdi32.DeleteDC(mem_dc)
+            _user32.ReleaseDC(None, screen_dc)
+            _gdip.GdipDeleteGraphics(g)
+            _gdip.GdipDisposeImage(bmp)
+        return left, top, w, h
+
 
 def main() -> None:
     enable_high_dpi()
@@ -739,7 +892,7 @@ def main() -> None:
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     ui_queue: "queue.Queue[tuple]" = queue.Queue()
     stop_evt = threading.Event()
-    ctx_holder = {"ctx": "Design", "hook_tid": 0, "hwnd": 0}
+    ctx_holder = {"ctx": "Design", "hook_tid": 0, "hwnd": 0, "sbar_hwnd": 0, "paused": False}
 
     def send_udp(payload: dict) -> None:
         try:
@@ -786,6 +939,8 @@ def main() -> None:
                     if new_ctx != ctx_holder["ctx"]:
                         ctx_holder["ctx"] = new_ctx
                         post_ui(("ctx", new_ctx))
+                if "paused" in msg:
+                    ctx_holder["paused"] = bool(msg["paused"])
                 if msg.get("reload"):
                     try:
                         with open(profile_path, "r", encoding="utf-8") as pf:
@@ -817,15 +972,38 @@ def main() -> None:
     def hook_loop() -> None:
         ctx_holder["hook_tid"] = int(_kernel32.GetCurrentThreadId())
         state = {"tracking": False, "active": False, "sx": 0, "sy": 0, "sector": -1, "down_ts": 0.0}
-        hook_ref = [None]
+        hook_ref = [None, None]
 
-        def is_fusion_viewport(pt: wintypes.POINT) -> bool:
+        def is_fusion_foreground() -> int:
             hwnd = _user32.GetForegroundWindow()
             if not hwnd:
-                return False
+                return 0
             buf = ctypes.create_unicode_buffer(256)
             _user32.GetWindowTextW(hwnd, buf, 256)
             if "Fusion" not in buf.value:
+                return 0
+            return int(hwnd)
+
+        def is_text_input_focused(fg_hwnd: int) -> bool:
+            try:
+                tid = _user32.GetWindowThreadProcessId(fg_hwnd, None)
+                if not tid:
+                    return False
+                gti = GUITHREADINFO()
+                gti.cbSize = ctypes.sizeof(GUITHREADINFO)
+                if _user32.GetGUIThreadInfo(tid, ctypes.byref(gti)) and gti.hwndFocus:
+                    cbuf = ctypes.create_unicode_buffer(128)
+                    _user32.GetClassNameW(gti.hwndFocus, cbuf, 128)
+                    cname = cbuf.value.lower()
+                    if any(t in cname for t in ("edit", "combobox", "textbox", "scintilla")):
+                        return True
+            except Exception:
+                pass
+            return False
+
+        def is_fusion_viewport(pt: wintypes.POINT) -> bool:
+            hwnd = is_fusion_foreground()
+            if not hwnd:
                 return False
             rect = wintypes.RECT()
             if _user32.GetWindowRect(hwnd, ctypes.byref(rect)):
@@ -836,7 +1014,7 @@ def main() -> None:
         def mouse_proc(nCode: int, wParam: int, lParam: int) -> int:
             try:
                 if nCode >= 0:
-                    if not state["tracking"] and wParam == WM_MOUSEMOVE:
+                    if not state["tracking"] and (wParam == WM_MOUSEMOVE or ctx_holder["paused"] or not profile.get("enabled", True)):
                         return _user32.CallNextHookEx(hook_ref[0], nCode, wParam, lParam)
                     info = ctypes.cast(lParam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
                     if info.dwExtraInfo == SYNTHETIC_TAG:
@@ -900,9 +1078,44 @@ def main() -> None:
                 pass
             return _user32.CallNextHookEx(hook_ref[0], nCode, wParam, lParam)
 
-        cb = HOOKPROC(mouse_proc)
-        hook_ref[0] = _user32.SetWindowsHookExW(WH_MOUSE_LL, cb, None, 0)
-        if not hook_ref[0]:
+        def kbd_proc(nCode: int, wParam: int, lParam: int) -> int:
+            try:
+                if nCode >= 0 and not ctx_holder["paused"] and wParam in (WM_KEYDOWN, WM_SYSKEYDOWN):
+                    en_sbar = bool(profile.get("enable_s_key_bar", True))
+                    en_kbd = bool(profile.get("enable_keyboard_shortcuts", True))
+                    if en_sbar or en_kbd:
+                        info = ctypes.cast(lParam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
+                        if info.dwExtraInfo != SYNTHETIC_TAG:
+                            fg = is_fusion_foreground()
+                            if fg and not is_text_input_focused(fg):
+                                ctrl_d = bool(_user32.GetAsyncKeyState(0x11) & 0x8000)
+                                shift_d = bool(_user32.GetAsyncKeyState(0x10) & 0x8000)
+                                alt_d = bool(_user32.GetAsyncKeyState(0x12) & 0x8000)
+                                combo = vk_to_combo(int(info.vkCode), ctrl_d, shift_d, alt_d)
+                                if combo:
+                                    sbar_key = str(profile.get("s_bar_key", "S")).strip()
+                                    if en_sbar and sbar_key and combo.lower() == sbar_key.lower():
+                                        pt = wintypes.POINT()
+                                        _user32.GetCursorPos(ctypes.byref(pt))
+                                        send_udp({"sync_ctx": True})
+                                        post_ui(("sbar_toggle", int(pt.x), int(pt.y)))
+                                        return 1
+                                    if en_kbd:
+                                        for b in profile.get("keyboard_shortcuts", []):
+                                            bkey = str(b.get("key", "")).strip()
+                                            bcmd = str(b.get("cmd", "")).strip()
+                                            if bkey and bcmd and combo.lower() == bkey.lower():
+                                                send_udp({"cmd": bcmd, "req_ctx": str(b.get("context", "All"))})
+                                                return 1
+            except Exception:
+                pass
+            return _user32.CallNextHookEx(hook_ref[1], nCode, wParam, lParam)
+
+        cb_mouse = HOOKPROC(mouse_proc)
+        cb_kbd = HOOKPROC(kbd_proc)
+        hook_ref[0] = _user32.SetWindowsHookExW(WH_MOUSE_LL, cb_mouse, None, 0)
+        hook_ref[1] = _user32.SetWindowsHookExW(WH_KEYBOARD_LL, cb_kbd, None, 0)
+        if not hook_ref[0] and not hook_ref[1]:
             return
         msg = wintypes.MSG()
         try:
@@ -912,10 +1125,75 @@ def main() -> None:
         finally:
             if hook_ref[0]:
                 _user32.UnhookWindowsHookEx(hook_ref[0])
+            if hook_ref[1]:
+                _user32.UnhookWindowsHookEx(hook_ref[1])
 
-    # Create native Win32 Layered Window on Main Thread
+    # Create native Win32 Layered Windows (Wheel + Floating Barlow S-Key Quick Bar) on Main Thread
     renderer = GdipWheelRenderer()
     cur = {"sx": 0, "sy": 0, "ctx": "Design", "sec": -1, "visible": False}
+    sbar_state = {"visible": False, "x": 0, "y": 0, "hover": -1, "items": [], "ctx": "Design"}
+
+    def sbar_hit_test(lx: int, ly: int) -> int:
+        items = sbar_state["items"]
+        if not items:
+            return -1
+        _, _, cols, pad, header_h, tile_w, tile_h = renderer.calc_sbar_layout(items)
+        gap = 6
+        for idx in range(len(items)):
+            r = idx // cols
+            c = idx % cols
+            tx = pad + c * (tile_w + gap)
+            ty = header_h + pad + r * (tile_h + gap)
+            if tx <= lx <= tx + tile_w and ty <= ly <= ty + tile_h:
+                return idx
+        return -1
+
+    def render_sbar_now() -> None:
+        shwnd = ctx_holder["sbar_hwnd"]
+        if not shwnd:
+            return
+        items = sbar_state["items"]
+        if not items:
+            return
+        left, top, w, h = renderer.render_sbar_to_layered_window(
+            shwnd, sbar_state["x"], sbar_state["y"], sbar_state["ctx"], str(profile.get("s_bar_key", "S")), items, sbar_state["hover"]
+        )
+        _user32.SetWindowPos(shwnd, HWND_TOPMOST, left, top, w, h, SWP_SHOWWINDOW)
+
+    def hide_sbar() -> None:
+        sbar_state["visible"] = False
+        sbar_state["hover"] = -1
+        if ctx_holder["sbar_hwnd"]:
+            _user32.ShowWindow(ctx_holder["sbar_hwnd"], SW_HIDE)
+
+    def sbar_wnd_proc(shwnd: int, msg: int, wparam: int, lparam: int) -> int:
+        if msg == WM_MOUSEMOVE:
+            lx = ctypes.c_short(lparam & 0xFFFF).value
+            ly = ctypes.c_short((lparam >> 16) & 0xFFFF).value
+            h_idx = sbar_hit_test(lx, ly)
+            if h_idx != sbar_state["hover"]:
+                sbar_state["hover"] = h_idx
+                if sbar_state["visible"]:
+                    render_sbar_now()
+            return 0
+        if msg == WM_LBUTTONDOWN:
+            lx = ctypes.c_short(lparam & 0xFFFF).value
+            ly = ctypes.c_short((lparam >> 16) & 0xFFFF).value
+            idx = sbar_hit_test(lx, ly)
+            items = sbar_state["items"]
+            hide_sbar()
+            if 0 <= idx < len(items):
+                cmd = str(items[idx].get("cmd", "")).strip()
+                if cmd:
+                    send_udp({"cmd": cmd, "req_ctx": "All"})
+            return 0
+        if msg == WM_RBUTTONDOWN or (msg == WM_KEYDOWN and wparam == 0x1B):
+            hide_sbar()
+            return 0
+        if msg == WM_ACTIVATE and (wparam & 0xFFFF) == 0:
+            hide_sbar()
+            return 0
+        return _user32.DefWindowProcW(shwnd, msg, wparam, lparam)
 
     def wnd_proc(hwnd: int, msg: int, wparam: int, lparam: int) -> int:
         if msg == WM_APP_REDRAW:
@@ -924,10 +1202,12 @@ def main() -> None:
                 kind = evt[0]
                 if kind == "quit":
                     _user32.ShowWindow(hwnd, SW_HIDE)
+                    hide_sbar()
                     _user32.PostThreadMessageW(_kernel32.GetCurrentThreadId(), 0x0012, 0, 0)
                     return 0
                 elif kind == "show":
                     _, sx, sy, ctx, sec = evt
+                    hide_sbar()
                     cur.update({"sx": sx, "sy": sy, "ctx": ctx, "sec": sec, "visible": True})
                     renderer.render_to_layered_window(hwnd, sx, sy, profile, ctx, sec)
                     outer_r = float(max(82, min(165, int(profile.get("wheel_radius_px", 104)))))
@@ -944,6 +1224,22 @@ def main() -> None:
                     cur["ctx"] = new_ctx
                     if cur["visible"]:
                         renderer.render_to_layered_window(hwnd, cur["sx"], cur["sy"], profile, cur["ctx"], cur["sec"])
+                    if sbar_state["visible"]:
+                        sbar_state["ctx"] = new_ctx
+                        sbar_state["items"] = list(profile.get("s_bar_items", {}).get(new_ctx, []))
+                        render_sbar_now()
+                elif kind == "sbar_toggle":
+                    _, cx_s, cy_s = evt
+                    if sbar_state["visible"]:
+                        hide_sbar()
+                    else:
+                        ctx_now = ctx_holder["ctx"]
+                        items = list(profile.get("s_bar_items", {}).get(ctx_now, []))
+                        if items:
+                            sbar_state.update({"visible": True, "x": cx_s, "y": cy_s, "hover": -1, "items": items, "ctx": ctx_now})
+                            render_sbar_now()
+                            _user32.ShowWindow(ctx_holder["sbar_hwnd"], 5)  # SW_SHOW
+                            _user32.SetForegroundWindow(ctx_holder["sbar_hwnd"])
                 elif kind == "hide":
                     cur["visible"] = False
                     _user32.ShowWindow(hwnd, SW_HIDE)
@@ -960,9 +1256,22 @@ def main() -> None:
     wc.lpszClassName = cls_name
     _user32.RegisterClassExW(ctypes.byref(wc))
 
+    sbar_cls_name = f"FPS_GdipSBar_{os.getpid()}"
+    swp = WNDPROC(sbar_wnd_proc)
+    swc = WNDCLASSEXW()
+    swc.cbSize = ctypes.sizeof(WNDCLASSEXW)
+    swc.lpfnWndProc = swp
+    swc.hInstance = hinst
+    swc.lpszClassName = sbar_cls_name
+    _user32.RegisterClassExW(ctypes.byref(swc))
+
     ex_style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
     hwnd = _user32.CreateWindowExW(ex_style, cls_name, "", WS_POPUP, 0, 0, 280, 280, None, None, hinst, None)
     ctx_holder["hwnd"] = int(hwnd)
+
+    sbar_ex_style = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW
+    shwnd = _user32.CreateWindowExW(sbar_ex_style, sbar_cls_name, "", WS_POPUP, 0, 0, 360, 220, None, None, hinst, None)
+    ctx_holder["sbar_hwnd"] = int(shwnd)
 
     threading.Thread(target=ctrl_loop, daemon=True).start()
     threading.Thread(target=watchdog_loop, daemon=True).start()

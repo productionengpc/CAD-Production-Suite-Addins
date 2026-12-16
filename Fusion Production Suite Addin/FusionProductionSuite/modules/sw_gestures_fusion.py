@@ -137,6 +137,71 @@ def default_fusion_gesture_profile() -> dict:
                 {"slot": 11, "cmd": "PartsList",   "label": "BOM / List"},
             ],
         },
+        "enable_s_key_bar": True,
+        "s_bar_key": "S",
+        "enable_keyboard_shortcuts": True,
+        "s_bar_items": {
+            "Sketch": [
+                {"cmd": "Line",        "label": "Line"},
+                {"cmd": "CornerRect",  "label": "Corner Rect"},
+                {"cmd": "CenterRect",  "label": "Center Rect"},
+                {"cmd": "Circle",      "label": "Circle"},
+                {"cmd": "Dimension",   "label": "Dimension"},
+                {"cmd": "Trim",        "label": "Trim"},
+                {"cmd": "Offset",      "label": "Offset"},
+                {"cmd": "Fillet",      "label": "Fillet"},
+                {"cmd": "Mirror",      "label": "Mirror"},
+                {"cmd": "Spline",      "label": "Spline"},
+                {"cmd": "Measure",     "label": "Measure"},
+                {"cmd": "FinishSk",    "label": "Finish Sketch"},
+            ],
+            "Design": [
+                {"cmd": "Extrude",      "label": "Extrude"},
+                {"cmd": "Flange",       "label": "Flange"},
+                {"cmd": "Fillet",       "label": "Fillet"},
+                {"cmd": "Chamfer",      "label": "Chamfer"},
+                {"cmd": "Mirror",       "label": "Mirror"},
+                {"cmd": "RectPattern",  "label": "Linear Pat"},
+                {"cmd": "CircPattern",  "label": "Circular Pat"},
+                {"cmd": "Flatten",      "label": "Flatten"},
+                {"cmd": "Measure",      "label": "Measure"},
+                {"cmd": "NormalTo",     "label": "Normal To"},
+                {"cmd": "FPS_BatchDxf", "label": "Batch DXF"},
+                {"cmd": "FPS_DfmCheck", "label": "DFM Check"},
+            ],
+            "Assembly": [
+                {"cmd": "PlaceComp",       "label": "Insert Comp"},
+                {"cmd": "MateJoint",       "label": "Mate/Joint"},
+                {"cmd": "RotateComp",      "label": "Move/Rotate"},
+                {"cmd": "RectPattern",     "label": "Linear Pat"},
+                {"cmd": "Mirror",          "label": "Mirror"},
+                {"cmd": "Inspect",         "label": "Inspect"},
+                {"cmd": "Measure",         "label": "Measure"},
+                {"cmd": "Rebuild",         "label": "Rebuild"},
+                {"cmd": "FPS_ProdBom",     "label": "Prod BOM"},
+                {"cmd": "FPS_Nesting",     "label": "2D Nesting"},
+                {"cmd": "FPS_DfmCheck",    "label": "DFM Check"},
+                {"cmd": "FPS_ReleasePack", "label": "Release Pack"},
+            ],
+            "Drawing": [
+                {"cmd": "BaseView",    "label": "Base View"},
+                {"cmd": "ProjView",    "label": "Proj View"},
+                {"cmd": "Section",     "label": "Section"},
+                {"cmd": "Dimension",   "label": "Dimension"},
+                {"cmd": "Centermark",  "label": "Centermark"},
+                {"cmd": "Note",        "label": "Note"},
+                {"cmd": "PartsList",   "label": "BOM / List"},
+                {"cmd": "Measure",     "label": "Measure"},
+            ],
+        },
+        "keyboard_shortcuts": [
+            {"key": "Ctrl+8",       "cmd": "NormalTo",        "label": "Look At / Normal To",    "context": "All"},
+            {"key": "Ctrl+Shift+D", "cmd": "FPS_BatchDxf",    "label": "Batch Export Laser DXF", "context": "All"},
+            {"key": "Ctrl+Shift+M", "cmd": "FPS_DfmCheck",    "label": "DFM & Design Check",     "context": "All"},
+            {"key": "Ctrl+Shift+B", "cmd": "FPS_ProdBom",     "label": "Production BOM & Cost",  "context": "All"},
+            {"key": "Ctrl+Shift+N", "cmd": "FPS_Nesting",     "label": "2D Sheet Nesting",       "context": "All"},
+            {"key": "Ctrl+Shift+R", "cmd": "FPS_ReleasePack", "label": "One-Click Release Pack", "context": "All"},
+        ],
     }
 
 
@@ -252,12 +317,21 @@ def load_gesture_profile() -> dict:
         if os.path.exists(path):
             with open(path, "r", encoding="utf-8") as f:
                 prof = json.load(f)
-            # Ensure all 4 contexts exist without overwriting user edits
+            # Ensure all 4 contexts and S-Key / Keyboard Shortcut sections exist without overwriting user edits
             gestures = prof.setdefault("gestures", {})
             changed = False
             for ctx, slots in defaults["gestures"].items():
                 if ctx not in gestures or not gestures[ctx]:
                     gestures[ctx] = slots
+                    changed = True
+            for k in ("enable_s_key_bar", "s_bar_key", "enable_keyboard_shortcuts", "keyboard_shortcuts"):
+                if k not in prof:
+                    prof[k] = defaults[k]
+                    changed = True
+            sbar = prof.setdefault("s_bar_items", {})
+            for ctx, items in defaults["s_bar_items"].items():
+                if ctx not in sbar or not sbar[ctx]:
+                    sbar[ctx] = items
                     changed = True
             if changed:
                 save_gesture_profile(prof)
@@ -359,12 +433,20 @@ class FusionGestureService:
         self._listener.start()
         return self._udp_port
 
+    def _any_hook_feature_enabled(self) -> bool:
+        p = self.profile or {}
+        return bool(
+            p.get("enabled", True)
+            or p.get("enable_s_key_bar", True)
+            or p.get("enable_keyboard_shortcuts", True)
+        )
+
     def start(self) -> None:
         if os.name != "nt":
             return
         self._ensure_udp_bridge()
         self.profile = load_gesture_profile()
-        if not self.profile.get("enabled", True):
+        if not self._any_hook_feature_enabled():
             self.stop_helper()
             return
         if self.is_running():
@@ -418,8 +500,7 @@ class FusionGestureService:
     def reload_profile(self) -> None:
         """Hot-reloads fusion_sw_gestures.json after Save & Apply in the visual customizer."""
         self.profile = load_gesture_profile()
-        enabled = bool(self.profile.get("enabled", True))
-        if not enabled:
+        if not self._any_hook_feature_enabled():
             self.stop_helper()
             return
         if not self.is_running():
@@ -427,7 +508,14 @@ class FusionGestureService:
             return
         if self._helper_ctrl_port and self._sock:
             try:
-                self._sock.sendto(b'{"reload":true}', ("127.0.0.1", self._helper_ctrl_port))
+                self._sock.sendto(b'{"reload":true,"paused":false}', ("127.0.0.1", self._helper_ctrl_port))
+            except Exception:
+                pass
+
+    def set_helper_paused(self, paused: bool) -> None:
+        if self._helper_ctrl_port and self._sock:
+            try:
+                self._sock.sendto(json.dumps({"paused": bool(paused)}).encode("utf-8"), ("127.0.0.1", self._helper_ctrl_port))
             except Exception:
                 pass
 
@@ -488,6 +576,9 @@ class FusionGestureService:
                     continue
                 if msg.get("reload_profile"):
                     self.reload_profile()
+                    continue
+                if "editor_paused" in msg:
+                    self.set_helper_paused(bool(msg["editor_paused"]))
                     continue
                 if self.app is not None:
                     self.app.fireCustomEvent(self.custom_event_id, json.dumps(msg))

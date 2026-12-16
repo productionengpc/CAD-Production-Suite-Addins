@@ -1,7 +1,9 @@
-"""Standalone Visual Interactive Mouse Gesture Customizer for Autodesk Fusion.
-Runs in an isolated Fusion Python subprocess (zero GIL impact on Fusion), uses Barlow typography
-throughout, and renders the live clickable wheel with the exact same native GDI+ renderer used
-by the on-screen HUD.
+"""Standalone 3-Tab Visual Customizer for Autodesk Fusion (matching Inventor ShortcutsManagerDialog.cs):
+  Tab 1: Mouse Gestures (4 / 8 / 12 Dir) with live anti-aliased GDI+ clickable radial wheel
+  Tab 2: SolidWorks 'S'-Key Quick Bar customizer
+  Tab 3: Custom Keyboard Shortcuts (bind ANY key or key combo to ANY Fusion or Production Suite feature)
+Runs in an isolated Fusion Python subprocess (zero GIL impact), styled in Barlow font throughout,
+and pushes instant UDP hot-reload back to Fusion on Save & Apply Live.
 """
 from __future__ import annotations
 import copy
@@ -15,7 +17,7 @@ import sys
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 SUITE_ROOT = os.path.dirname(THIS_DIR)
@@ -57,6 +59,18 @@ DIR_OPTIONS = [
 ]
 
 ENV_OPTIONS = ["Sketch", "Design", "Assembly", "Drawing"]
+SCOPE_OPTIONS = ["All", "Sketch", "Design", "Assembly", "Drawing"]
+CATEGORIES = [
+    "All Commands",
+    "SW Gesture Defaults",
+    "Production Suite",
+    "Sketch",
+    "Solid & Sheet Metal",
+    "Assembly",
+    "Drawing",
+    "View & Inspect",
+    "Other Fusion Commands",
+]
 
 
 def _enable_high_dpi() -> None:
@@ -74,7 +88,10 @@ def _enable_high_dpi() -> None:
 def _ensure_profile_complete(prof: dict) -> dict:
     defaults = default_fusion_gesture_profile()
     merged = copy.deepcopy(defaults)
-    for k in ("enabled", "direction_count", "trigger", "drag_threshold_px", "wheel_radius_px"):
+    for k in (
+        "enabled", "direction_count", "trigger", "drag_threshold_px", "wheel_radius_px",
+        "enable_s_key_bar", "s_bar_key", "enable_keyboard_shortcuts",
+    ):
         if k in prof:
             merged[k] = prof[k]
     src_g = prof.get("gestures", {})
@@ -91,7 +108,81 @@ def _ensure_profile_complete(prof: dict) -> dict:
                 else:
                     slots.append({"slot": i, "cmd": "", "label": ""})
             merged["gestures"][env] = slots
+
+    src_sb = prof.get("s_bar_items", {})
+    if isinstance(src_sb, dict):
+        for env in ENV_OPTIONS:
+            if isinstance(src_sb.get(env), list):
+                merged["s_bar_items"][env] = [
+                    {"cmd": str(it.get("cmd", "")), "label": str(it.get("label", ""))}
+                    for it in src_sb[env]
+                    if isinstance(it, dict) and it.get("cmd")
+                ]
+
+    if isinstance(prof.get("keyboard_shortcuts"), list):
+        merged["keyboard_shortcuts"] = [
+            {
+                "key": str(b.get("key", "")).strip(),
+                "cmd": str(b.get("cmd", "")).strip(),
+                "label": str(b.get("label", "")).strip(),
+                "context": str(b.get("context", "All") or "All"),
+            }
+            for b in prof["keyboard_shortcuts"]
+            if isinstance(b, dict) and b.get("key") and b.get("cmd")
+        ]
     return merged
+
+
+def _tk_event_to_combo(event: tk.Event) -> str:
+    """Converts a Tkinter KeyPress event into canonical shortcut string (matching gesture_helper_proc.vk_to_combo)."""
+    ks = str(getattr(event, "keysym", "") or "")
+    if ks in (
+        "Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_R",
+        "Super_L", "Super_R", "Win_L", "Win_R", "Caps_Lock", "Num_Lock",
+    ):
+        return ""
+
+    state = int(getattr(event, "state", 0) or 0)
+    ctrl = bool(state & 0x0004)
+    shift = bool(state & 0x0001)
+    alt = bool(state & 0x20000) or bool(state & 0x0008)
+
+    special = {
+        "space": "Space", "Tab": "Tab", "Escape": "Escape", "Return": "Enter", "BackSpace": "Backspace",
+        "Insert": "Insert", "Delete": "Delete", "Home": "Home", "End": "End",
+        "Prior": "PageUp", "Next": "PageDown", "Left": "Left", "Up": "Up", "Right": "Right", "Down": "Down",
+        "minus": "-", "equal": "=", "bracketleft": "[", "bracketright": "]",
+        "semicolon": ";", "apostrophe": "'", "comma": ",", "period": ".",
+        "slash": "/", "grave": "`", "backslash": "\\",
+    }
+    key_name = ""
+    if len(ks) == 1 and ks.isalpha():
+        key_name = ks.upper()
+    elif len(ks) == 1 and ks.isdigit():
+        key_name = ks
+    elif ks.startswith("F") and ks[1:].isdigit() and 1 <= int(ks[1:]) <= 12:
+        key_name = ks.upper()
+    elif ks in special:
+        key_name = special[ks]
+    else:
+        kc = int(getattr(event, "keycode", 0) or 0)
+        if 0x41 <= kc <= 0x5A:
+            key_name = chr(kc)
+        elif 0x30 <= kc <= 0x39:
+            key_name = chr(kc)
+
+    if not key_name:
+        return ""
+
+    parts: List[str] = []
+    if ctrl:
+        parts.append("Ctrl")
+    if shift:
+        parts.append("Shift")
+    if alt:
+        parts.append("Alt")
+    parts.append(key_name)
+    return "+".join(parts)
 
 
 def _start_parent_watchdog(parent_pid: int, root: tk.Tk) -> None:
@@ -121,8 +212,8 @@ def _start_parent_watchdog(parent_pid: int, root: tk.Tk) -> None:
 
 
 class FusionGestureEditorApp:
-    WHEEL_CANVAS_SIZE = 424
-    WHEEL_PREVIEW_RADIUS = 152.0
+    WHEEL_CANVAS_SIZE = 416
+    WHEEL_PREVIEW_RADIUS = 148.0
 
     def __init__(
         self,
@@ -140,9 +231,13 @@ class FusionGestureEditorApp:
         self.renderer = GdipWheelRenderer()
         self._wheel_photo: Optional[tk.PhotoImage] = None
         self._selected_sector: int = 0
-        self._filtered_commands: List[Dict[str, str]] = []
+        self._filtered_gesture_cmds: List[Dict[str, str]] = []
+        self._filtered_sbar_cmds: List[Dict[str, str]] = []
+        self._filtered_kbd_cmds: List[Dict[str, str]] = []
 
-        # Load profile
+        # Pause Fusion shortcut hooks while user is configuring shortcuts
+        self._send_notify({"editor_paused": True})
+
         raw_prof = {}
         try:
             if os.path.exists(profile_path):
@@ -152,7 +247,6 @@ class FusionGestureEditorApp:
             pass
         self.profile = _ensure_profile_complete(raw_prof)
 
-        # Load command catalog
         self.all_commands: List[Dict[str, str]] = []
         try:
             if catalog_path and os.path.exists(catalog_path):
@@ -168,22 +262,35 @@ class FusionGestureEditorApp:
 
         self._configure_window()
         self._build_ui(initial_ctx if initial_ctx in ENV_OPTIONS else "Design")
-        self._populate_command_list()
+        self._populate_gesture_cmds()
+        self._populate_sbar_catalog()
+        self._populate_kbd_catalog()
         self._refresh_wheel_and_slot_info()
+        self._refresh_sbar_list()
+        self._refresh_kbd_tree()
+
+    def _send_notify(self, payload: dict) -> None:
+        if self.notify_port <= 0:
+            return
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.sendto(json.dumps(payload).encode("utf-8"), ("127.0.0.1", self.notify_port))
+            sock.close()
+        except Exception:
+            pass
 
     def _configure_window(self) -> None:
-        self.root.title("SolidWorks-Style Mouse Gestures Customizer — Autodesk Fusion")
-        self.root.geometry("1120x690")
-        self.root.minsize(960, 610)
+        self.root.title("SolidWorks-Style Mouse Gestures, S-Key Bar & Keyboard Shortcuts — Autodesk Fusion")
+        self.root.geometry("1160x730")
+        self.root.minsize(980, 630)
         self.root.configure(bg="#F8FAFC")
 
-        # Center on screen
         self.root.update_idletasks()
         sw = self.root.winfo_screenwidth()
         sh = self.root.winfo_screenheight()
-        x = max(20, (sw - 1120) // 2)
-        y = max(20, (sh - 690) // 2)
-        self.root.geometry(f"1120x690+{x}+{y}")
+        x = max(20, (sw - 1160) // 2)
+        y = max(20, (sh - 730) // 2)
+        self.root.geometry(f"1160x730+{x}+{y}")
 
         style = ttk.Style(self.root)
         try:
@@ -201,94 +308,60 @@ class FusionGestureEditorApp:
         style.configure("TButton", font=("Barlow", 9), padding=(10, 5))
         style.configure("TCombobox", font=("Barlow", 9))
         style.configure("TSpinbox", font=("Barlow", 9))
+        style.configure("TNotebook", background="#F8FAFC")
+        style.configure("TNotebook.Tab", font=("Barlow", 10, "bold"), padding=(14, 6))
+        style.configure("Treeview", font=("Barlow", 10), rowheight=26)
+        style.configure("Treeview.Heading", font=("Barlow", 9, "bold"))
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _build_ui(self, initial_ctx: str) -> None:
-        # 1. Navy Header Banner (matches Inventor ShortcutsManagerDialog)
-        header = tk.Frame(self.root, bg="#1B365D", height=62, padx=18, pady=8)
+        # 1. Navy Header Banner
+        header = tk.Frame(self.root, bg="#1B365D", height=60, padx=18, pady=8)
         header.pack(side=tk.TOP, fill=tk.X)
         header.pack_propagate(False)
         tk.Label(
             header,
-            text="SolidWorks-Style Mouse Gestures Customizer (4 / 8 / 12 Directions)",
+            text="SolidWorks-Style Mouse Gestures (4 / 8 / 12 Dir), S-Key Quick Bar & Custom Keyboard Shortcuts",
             bg="#1B365D",
             fg="#FFFFFF",
-            font=("Barlow", 13, "bold"),
+            font=("Barlow", 12, "bold"),
             anchor="w",
         ).pack(fill=tk.X)
         tk.Label(
             header,
-            text="Click any sector on the radial wheel below, then search and double-click any Fusion or Design & Production Suite command to assign it.",
+            text="Right-Click + Drag for radial commands, press 'S' for the floating cursor Quick Bar, or bind ANY keyboard key to ANY Fusion or Suite feature.",
             bg="#1B365D",
             fg="#CBD5E1",
             font=("Barlow", 9),
             anchor="w",
         ).pack(fill=tk.X)
 
-        # 2. Top Settings Toolbar
-        top_bar = tk.Frame(self.root, bg="#F1F5F9", height=48, padx=14, pady=8, highlightbackground="#E2E8F0", highlightthickness=1)
-        top_bar.pack(side=tk.TOP, fill=tk.X)
-
-        self.var_enabled = tk.BooleanVar(value=bool(self.profile.get("enabled", True)))
-        ttk.Checkbutton(top_bar, text="Enable Mouse Gestures", variable=self.var_enabled, style="Bar.TCheckbutton").pack(side=tk.LEFT, padx=(0, 14))
-
-        ttk.Label(top_bar, text="Wheel:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 4))
-        self.var_dirs = tk.StringVar()
-        cur_dirs = int(self.profile.get("direction_count", 12))
-        self.cmb_dirs = ttk.Combobox(top_bar, textvariable=self.var_dirs, state="readonly", width=16, values=[lbl for _, lbl in DIR_OPTIONS])
-        self.cmb_dirs.current(0 if cur_dirs == 4 else (1 if cur_dirs == 8 else 2))
-        self.cmb_dirs.pack(side=tk.LEFT, padx=(0, 12))
-        self.cmb_dirs.bind("<<ComboboxSelected>>", self._on_direction_changed)
-
-        ttk.Label(top_bar, text="Trigger:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 4))
-        self.var_trigger = tk.StringVar()
-        cur_trig = str(self.profile.get("trigger", "RightClickDrag"))
-        trig_idx = next((i for i, (code, _) in enumerate(TRIGGER_OPTIONS) if code == cur_trig), 0)
-        self.cmb_trigger = ttk.Combobox(top_bar, textvariable=self.var_trigger, state="readonly", width=21, values=[lbl for _, lbl in TRIGGER_OPTIONS])
-        self.cmb_trigger.current(trig_idx)
-        self.cmb_trigger.pack(side=tk.LEFT, padx=(0, 12))
-
-        ttk.Label(top_bar, text="Deadzone:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 4))
-        self.var_thresh = tk.IntVar(value=max(10, min(60, int(self.profile.get("drag_threshold_px", 18)))))
-        ttk.Spinbox(top_bar, from_=10, to=60, increment=2, textvariable=self.var_thresh, width=4).pack(side=tk.LEFT, padx=(0, 12))
-
-        ttk.Label(top_bar, text="Wheel Size:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 4))
-        self.var_radius = tk.IntVar(value=max(80, min(160, int(self.profile.get("wheel_radius_px", 104)))))
-        ttk.Spinbox(top_bar, from_=80, to=160, increment=4, textvariable=self.var_radius, width=4).pack(side=tk.LEFT, padx=(0, 12))
-
-        ttk.Label(top_bar, text="Env:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 4))
-        self.var_env = tk.StringVar(value=initial_ctx)
-        self.cmb_env = ttk.Combobox(top_bar, textvariable=self.var_env, state="readonly", width=11, values=ENV_OPTIONS)
-        self.cmb_env.set(initial_ctx)
-        self.cmb_env.pack(side=tk.LEFT)
-        self.cmb_env.bind("<<ComboboxSelected>>", lambda _e: self._refresh_wheel_and_slot_info())
-
-        # 3. Bottom Action Footer (packed before main body so it always stays pinned)
+        # 2. Pinned Bottom Footer
         footer = tk.Frame(self.root, bg="#F1F5F9", height=54, padx=16, pady=9, highlightbackground="#CBD5E1", highlightthickness=1)
         footer.pack(side=tk.BOTTOM, fill=tk.X)
         footer.pack_propagate(False)
 
         tk.Button(
             footer, text="Reset SW Defaults", command=self._on_reset_defaults,
-            bg="#FFFFFF", fg="#334155", activeforeground="#0F172A", relief="solid", bd=1,
+            bg="#FFFFFF", fg="#334155", relief="solid", bd=1,
             font=("Barlow", 9, "bold"), padx=12, pady=4, cursor="hand2"
         ).pack(side=tk.LEFT, padx=(0, 8))
 
         tk.Button(
-            footer, text="Import JSON...", command=self._on_import_json,
+            footer, text="Import Profile (.json)", command=self._on_import_json,
             bg="#FFFFFF", fg="#334155", relief="solid", bd=1,
             font=("Barlow", 9), padx=10, pady=4, cursor="hand2"
         ).pack(side=tk.LEFT, padx=(0, 8))
 
         tk.Button(
-            footer, text="Export JSON...", command=self._on_export_json,
+            footer, text="Export Profile (.json)", command=self._on_export_json,
             bg="#FFFFFF", fg="#334155", relief="solid", bd=1,
             font=("Barlow", 9), padx=10, pady=4, cursor="hand2"
         ).pack(side=tk.LEFT)
 
         tk.Button(
-            footer, text="Save & Apply", command=self._on_save_and_apply,
+            footer, text="Save & Apply Live", command=self._on_save_and_apply,
             bg="#15803D", fg="#FFFFFF", activebackground="#166534", activeforeground="#FFFFFF",
             relief="flat", font=("Barlow", 10, "bold"), padx=18, pady=5, cursor="hand2"
         ).pack(side=tk.RIGHT, padx=(8, 0))
@@ -299,13 +372,63 @@ class FusionGestureEditorApp:
             font=("Barlow", 10), padx=14, pady=5, cursor="hand2"
         ).pack(side=tk.RIGHT)
 
-        # 4. Main Split Body
-        body = tk.Frame(self.root, bg="#F8FAFC")
-        body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=14, pady=12)
+        # 3. 3-Tab Notebook (matching Inventor ShortcutsManagerDialog.cs)
+        self.notebook = ttk.Notebook(self.root)
+        self.notebook.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=10, pady=(8, 6))
 
-        # Left Panel: Interactive GDI+ Wheel
-        left_frame = tk.Frame(body, bg="#F8FAFC", width=460)
-        left_frame.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 14))
+        self._build_tab_gestures(initial_ctx)
+        self._build_tab_sbar(initial_ctx)
+        self._build_tab_keyboard()
+
+    # =====================================================================
+    #  TAB 1: MOUSE GESTURES (4 / 8 / 12 DIR)
+    # =====================================================================
+    def _build_tab_gestures(self, initial_ctx: str) -> None:
+        tab = tk.Frame(self.notebook, bg="#F8FAFC")
+        self.notebook.add(tab, text="1. Mouse Gestures (4 / 8 / 12 Dir)")
+
+        top_bar = tk.Frame(tab, bg="#F1F5F9", height=46, padx=12, pady=7, highlightbackground="#E2E8F0", highlightthickness=1)
+        top_bar.pack(side=tk.TOP, fill=tk.X)
+
+        self.var_enabled = tk.BooleanVar(value=bool(self.profile.get("enabled", True)))
+        ttk.Checkbutton(top_bar, text="Enable Mouse Gestures", variable=self.var_enabled, style="Bar.TCheckbutton").pack(side=tk.LEFT, padx=(0, 12))
+
+        ttk.Label(top_bar, text="Wheel:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 4))
+        self.var_dirs = tk.StringVar()
+        cur_dirs = int(self.profile.get("direction_count", 12))
+        self.cmb_dirs = ttk.Combobox(top_bar, textvariable=self.var_dirs, state="readonly", width=16, values=[lbl for _, lbl in DIR_OPTIONS])
+        self.cmb_dirs.current(0 if cur_dirs == 4 else (1 if cur_dirs == 8 else 2))
+        self.cmb_dirs.pack(side=tk.LEFT, padx=(0, 10))
+        self.cmb_dirs.bind("<<ComboboxSelected>>", self._on_direction_changed)
+
+        ttk.Label(top_bar, text="Trigger:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 4))
+        self.var_trigger = tk.StringVar()
+        cur_trig = str(self.profile.get("trigger", "RightClickDrag"))
+        trig_idx = next((i for i, (code, _) in enumerate(TRIGGER_OPTIONS) if code == cur_trig), 0)
+        self.cmb_trigger = ttk.Combobox(top_bar, textvariable=self.var_trigger, state="readonly", width=21, values=[lbl for _, lbl in TRIGGER_OPTIONS])
+        self.cmb_trigger.current(trig_idx)
+        self.cmb_trigger.pack(side=tk.LEFT, padx=(0, 10))
+
+        ttk.Label(top_bar, text="Deadzone:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 4))
+        self.var_thresh = tk.IntVar(value=max(10, min(60, int(self.profile.get("drag_threshold_px", 18)))))
+        ttk.Spinbox(top_bar, from_=10, to=60, increment=2, textvariable=self.var_thresh, width=4).pack(side=tk.LEFT, padx=(0, 10))
+
+        ttk.Label(top_bar, text="Wheel Size:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 4))
+        self.var_radius = tk.IntVar(value=max(82, min(165, int(self.profile.get("wheel_radius_px", 104)))))
+        ttk.Spinbox(top_bar, from_=82, to=165, increment=4, textvariable=self.var_radius, width=4).pack(side=tk.LEFT, padx=(0, 10))
+
+        ttk.Label(top_bar, text="Env:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 4))
+        self.var_env = tk.StringVar(value=initial_ctx)
+        self.cmb_env = ttk.Combobox(top_bar, textvariable=self.var_env, state="readonly", width=11, values=ENV_OPTIONS)
+        self.cmb_env.set(initial_ctx)
+        self.cmb_env.pack(side=tk.LEFT)
+        self.cmb_env.bind("<<ComboboxSelected>>", lambda _e: self._refresh_wheel_and_slot_info())
+
+        body = tk.Frame(tab, bg="#F8FAFC")
+        body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=12, pady=10)
+
+        left_frame = tk.Frame(body, bg="#F8FAFC", width=448)
+        left_frame.pack(side=tk.LEFT, fill=tk.Y, padx=(0, 12))
         left_frame.pack_propagate(False)
 
         self.wheel_canvas = tk.Canvas(
@@ -316,125 +439,261 @@ class FusionGestureEditorApp:
             highlightthickness=0,
             cursor="hand2",
         )
-        self.wheel_canvas.pack(anchor="center", pady=(14, 6))
+        self.wheel_canvas.pack(anchor="center", pady=(8, 4))
         self.wheel_canvas.bind("<Button-1>", self._on_wheel_click)
 
-        tk.Label(
-            left_frame,
-            text="Click any wedge on the wheel to select its slot",
-            bg="#F8FAFC",
-            fg="#475569",
-            font=("Barlow", 9, "bold"),
-        ).pack(pady=(2, 2))
-        tk.Label(
-            left_frame,
-            text="Changes apply live to Fusion as soon as you click Save & Apply.",
-            bg="#F8FAFC",
-            fg="#64748B",
-            font=("Barlow", 8),
-        ).pack()
+        tk.Label(left_frame, text="Click any wedge on the wheel to select its slot", bg="#F8FAFC", fg="#475569", font=("Barlow", 9, "bold")).pack(pady=(2, 1))
+        tk.Label(left_frame, text="Matches Inventor's frosted GDI+ wheel pixel-for-pixel.", bg="#F8FAFC", fg="#64748B", font=("Barlow", 8)).pack()
 
-        # Vertical Divider
-        tk.Frame(body, bg="#E2E8F0", width=1).pack(side=tk.LEFT, fill=tk.Y, padx=(0, 14))
+        tk.Frame(body, bg="#E2E8F0", width=1).pack(side=tk.LEFT, fill=tk.Y, padx=(0, 12))
 
-        # Right Panel: Command Assignment
         right_frame = tk.Frame(body, bg="#F8FAFC")
         right_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
-        self.lbl_slot_title = tk.Label(
-            right_frame,
-            text="Selected Sector: 12:00 (Top)",
-            bg="#F8FAFC",
-            fg="#1B365D",
-            font=("Barlow", 12, "bold"),
-            anchor="w",
-        )
+        self.lbl_slot_title = tk.Label(right_frame, text="", bg="#F8FAFC", fg="#1B365D", font=("Barlow", 11, "bold"), anchor="w")
         self.lbl_slot_title.pack(fill=tk.X, pady=(0, 2))
-
-        self.lbl_slot_cmd = tk.Label(
-            right_frame,
-            text="Assigned Command: —",
-            bg="#F8FAFC",
-            fg="#475569",
-            font=("Barlow", 9),
-            anchor="w",
-        )
+        self.lbl_slot_cmd = tk.Label(right_frame, text="", bg="#F8FAFC", fg="#475569", font=("Barlow", 9), anchor="w")
         self.lbl_slot_cmd.pack(fill=tk.X, pady=(0, 8))
 
-        # Label edit row
         lbl_row = tk.Frame(right_frame, bg="#F8FAFC")
-        lbl_row.pack(fill=tk.X, pady=(0, 10))
+        lbl_row.pack(fill=tk.X, pady=(0, 8))
         tk.Label(lbl_row, text="Wheel Label:", bg="#F8FAFC", fg="#334155", font=("Barlow", 9, "bold")).pack(side=tk.LEFT, padx=(0, 6))
         self.var_slot_label = tk.StringVar()
-        self.ent_slot_label = tk.Entry(lbl_row, textvariable=self.var_slot_label, font=("Barlow", 10), width=22, relief="solid", bd=1)
-        self.ent_slot_label.pack(side=tk.LEFT, padx=(0, 8), ipady=3)
-        self.ent_slot_label.bind("<Return>", lambda _e: self._on_update_label())
+        ent_lbl = tk.Entry(lbl_row, textvariable=self.var_slot_label, font=("Barlow", 10), width=22, relief="solid", bd=1)
+        ent_lbl.pack(side=tk.LEFT, padx=(0, 8), ipady=3)
+        ent_lbl.bind("<Return>", lambda _e: self._on_update_label())
 
-        tk.Button(
-            lbl_row, text="Update Label", command=self._on_update_label,
-            bg="#FFFFFF", fg="#0F172A", relief="solid", bd=1,
-            font=("Barlow", 9), padx=10, pady=2, cursor="hand2"
-        ).pack(side=tk.LEFT, padx=(0, 6))
+        tk.Button(lbl_row, text="Update Label", command=self._on_update_label, bg="#FFFFFF", fg="#0F172A", relief="solid", bd=1, font=("Barlow", 9), padx=10, pady=2, cursor="hand2").pack(side=tk.LEFT, padx=(0, 6))
+        tk.Button(lbl_row, text="Clear Slot", command=self._on_clear_slot, bg="#FEF2F2", fg="#B91C1C", relief="solid", bd=1, font=("Barlow", 9), padx=10, pady=2, cursor="hand2").pack(side=tk.LEFT)
 
-        tk.Button(
-            lbl_row, text="Clear Slot", command=self._on_clear_slot,
-            bg="#FEF2F2", fg="#B91C1C", relief="solid", bd=1,
-            font=("Barlow", 9), padx=10, pady=2, cursor="hand2"
-        ).pack(side=tk.LEFT)
-
-        # Category filter + Search row
         filter_row = tk.Frame(right_frame, bg="#F8FAFC")
         filter_row.pack(fill=tk.X, pady=(0, 6))
         tk.Label(filter_row, text="Filter:", bg="#F8FAFC", fg="#334155", font=("Barlow", 9, "bold")).pack(side=tk.LEFT, padx=(0, 6))
-
-        cats = ["All Commands", "SW Gesture Defaults", "Production Suite", "Sketch", "Solid & Sheet Metal", "Assembly", "Drawing", "View & Inspect", "Other Fusion Commands"]
-        self.var_category = tk.StringVar(value="All Commands")
-        self.cmb_cat = ttk.Combobox(filter_row, textvariable=self.var_category, state="readonly", width=21, values=cats)
-        self.cmb_cat.pack(side=tk.LEFT, padx=(0, 10))
-        self.cmb_cat.bind("<<ComboboxSelected>>", lambda _e: self._populate_command_list())
+        self.var_g_cat = tk.StringVar(value="All Commands")
+        cmb_cat = ttk.Combobox(filter_row, textvariable=self.var_g_cat, state="readonly", width=20, values=CATEGORIES)
+        cmb_cat.pack(side=tk.LEFT, padx=(0, 10))
+        cmb_cat.bind("<<ComboboxSelected>>", lambda _e: self._populate_gesture_cmds())
 
         tk.Label(filter_row, text="Search:", bg="#F8FAFC", fg="#334155", font=("Barlow", 9, "bold")).pack(side=tk.LEFT, padx=(0, 6))
-        self.var_search = tk.StringVar()
-        self.ent_search = tk.Entry(filter_row, textvariable=self.var_search, font=("Barlow", 10), relief="solid", bd=1)
-        self.ent_search.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=3)
-        self.var_search.trace_add("write", lambda *_: self._populate_command_list())
+        self.var_g_search = tk.StringVar()
+        tk.Entry(filter_row, textvariable=self.var_g_search, font=("Barlow", 10), relief="solid", bd=1).pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=3)
+        self.var_g_search.trace_add("write", lambda *_: self._populate_gesture_cmds())
 
-        # Command Catalog Listbox
         list_wrap = tk.Frame(right_frame, bg="#FFFFFF", highlightbackground="#CBD5E1", highlightthickness=1)
         list_wrap.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
-
         sb = ttk.Scrollbar(list_wrap, orient=tk.VERTICAL)
-        self.lst_commands = tk.Listbox(
-            list_wrap,
-            yscrollcommand=sb.set,
-            font=("Barlow", 10),
-            bg="#FFFFFF",
-            fg="#0F172A",
-            selectbackground="#0284C7",
-            selectforeground="#FFFFFF",
-            activestyle="none",
-            bd=0,
-            highlightthickness=0,
-        )
-        sb.config(command=self.lst_commands.yview)
+        self.lst_g_cmds = tk.Listbox(list_wrap, yscrollcommand=sb.set, font=("Barlow", 10), bg="#FFFFFF", fg="#0F172A", selectbackground="#0284C7", selectforeground="#FFFFFF", activestyle="none", bd=0, highlightthickness=0)
+        sb.config(command=self.lst_g_cmds.yview)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
-        self.lst_commands.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=4, pady=4)
-        self.lst_commands.bind("<Double-Button-1>", lambda _e: self._on_assign_selected())
+        self.lst_g_cmds.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=4, pady=4)
+        self.lst_g_cmds.bind("<Double-Button-1>", lambda _e: self._on_assign_gesture_cmd())
 
-        # Assign button
         tk.Button(
-            right_frame,
-            text="Assign Highlighted Command to Selected Wheel Sector",
-            command=self._on_assign_selected,
-            bg="#0284C7",
-            fg="#FFFFFF",
-            activebackground="#0369A1",
-            activeforeground="#FFFFFF",
-            relief="flat",
-            font=("Barlow", 10, "bold"),
-            pady=7,
-            cursor="hand2",
+            right_frame, text="Assign Highlighted Command to Selected Wheel Sector",
+            command=self._on_assign_gesture_cmd, bg="#0284C7", fg="#FFFFFF",
+            activebackground="#0369A1", activeforeground="#FFFFFF", relief="flat",
+            font=("Barlow", 10, "bold"), pady=7, cursor="hand2"
         ).pack(fill=tk.X)
+
+    # =====================================================================
+    #  TAB 2: SOLIDWORKS 'S'-KEY QUICK BAR
+    # =====================================================================
+    def _build_tab_sbar(self, initial_ctx: str) -> None:
+        tab = tk.Frame(self.notebook, bg="#F8FAFC")
+        self.notebook.add(tab, text="2. SolidWorks 'S'-Key Quick Bar")
+
+        top_bar = tk.Frame(tab, bg="#F1F5F9", height=46, padx=12, pady=7, highlightbackground="#E2E8F0", highlightthickness=1)
+        top_bar.pack(side=tk.TOP, fill=tk.X)
+
+        self.var_sbar_enabled = tk.BooleanVar(value=bool(self.profile.get("enable_s_key_bar", True)))
+        ttk.Checkbutton(top_bar, text="Enable Floating S-Key Quick Bar", variable=self.var_sbar_enabled, style="Bar.TCheckbutton").pack(side=tk.LEFT, padx=(0, 14))
+
+        ttk.Label(top_bar, text="Activation Hotkey (click & press key):", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 6))
+        self.var_sbar_key = tk.StringVar(value=str(self.profile.get("s_bar_key", "S")))
+        self.ent_sbar_key = tk.Entry(top_bar, textvariable=self.var_sbar_key, font=("Barlow", 10, "bold"), width=14, relief="solid", bd=1, justify="center", bg="#FFFFFF", fg="#0369A1")
+        self.ent_sbar_key.pack(side=tk.LEFT, padx=(0, 16), ipady=2)
+        self.ent_sbar_key.bind("<KeyPress>", self._on_capture_sbar_key)
+
+        ttk.Label(top_bar, text="Environment:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 6))
+        self.var_sbar_env = tk.StringVar(value=initial_ctx)
+        cmb_sb_env = ttk.Combobox(top_bar, textvariable=self.var_sbar_env, state="readonly", width=13, values=ENV_OPTIONS)
+        cmb_sb_env.set(initial_ctx)
+        cmb_sb_env.pack(side=tk.LEFT)
+        cmb_sb_env.bind("<<ComboboxSelected>>", lambda _e: self._refresh_sbar_list())
+
+        body = tk.Frame(tab, bg="#F8FAFC")
+        body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=12, pady=10)
+
+        left = tk.Frame(body, bg="#F8FAFC", width=440)
+        left.pack(side=tk.LEFT, fill=tk.BOTH, expand=False, padx=(0, 12))
+        left.pack_propagate(False)
+
+        tk.Label(left, text="Buttons Shown on Floating S-Key Quick Bar:", bg="#F8FAFC", fg="#1B365D", font=("Barlow", 10, "bold"), anchor="w").pack(fill=tk.X, pady=(0, 6))
+        lwrap = tk.Frame(left, bg="#FFFFFF", highlightbackground="#CBD5E1", highlightthickness=1)
+        lwrap.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
+        sb_l = ttk.Scrollbar(lwrap, orient=tk.VERTICAL)
+        self.lst_sbar_items = tk.Listbox(lwrap, yscrollcommand=sb_l.set, font=("Barlow", 10), bg="#FFFFFF", fg="#0F172A", selectbackground="#0284C7", selectforeground="#FFFFFF", activestyle="none", bd=0, highlightthickness=0)
+        sb_l.config(command=self.lst_sbar_items.yview)
+        sb_l.pack(side=tk.RIGHT, fill=tk.Y)
+        self.lst_sbar_items.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=4, pady=4)
+
+        lbtns = tk.Frame(left, bg="#F8FAFC")
+        lbtns.pack(fill=tk.X)
+        tk.Button(lbtns, text="Move Up", command=lambda: self._move_sbar_item(-1), bg="#FFFFFF", fg="#0F172A", relief="solid", bd=1, font=("Barlow", 9), padx=10, pady=4, cursor="hand2").pack(side=tk.LEFT, padx=(0, 6))
+        tk.Button(lbtns, text="Move Down", command=lambda: self._move_sbar_item(+1), bg="#FFFFFF", fg="#0F172A", relief="solid", bd=1, font=("Barlow", 9), padx=10, pady=4, cursor="hand2").pack(side=tk.LEFT, padx=(0, 6))
+        tk.Button(lbtns, text="Remove Selected", command=self._remove_sbar_item, bg="#FEF2F2", fg="#B91C1C", relief="solid", bd=1, font=("Barlow", 9), padx=10, pady=4, cursor="hand2").pack(side=tk.RIGHT)
+
+        tk.Frame(body, bg="#E2E8F0", width=1).pack(side=tk.LEFT, fill=tk.Y, padx=(0, 12))
+
+        right = tk.Frame(body, bg="#F8FAFC")
+        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+        frow = tk.Frame(right, bg="#F8FAFC")
+        frow.pack(fill=tk.X, pady=(0, 6))
+        tk.Label(frow, text="Filter:", bg="#F8FAFC", fg="#334155", font=("Barlow", 9, "bold")).pack(side=tk.LEFT, padx=(0, 6))
+        self.var_sb_cat = tk.StringVar(value="All Commands")
+        cmb_sbc = ttk.Combobox(frow, textvariable=self.var_sb_cat, state="readonly", width=20, values=CATEGORIES)
+        cmb_sbc.pack(side=tk.LEFT, padx=(0, 10))
+        cmb_sbc.bind("<<ComboboxSelected>>", lambda _e: self._populate_sbar_catalog())
+
+        tk.Label(frow, text="Search:", bg="#F8FAFC", fg="#334155", font=("Barlow", 9, "bold")).pack(side=tk.LEFT, padx=(0, 6))
+        self.var_sb_search = tk.StringVar()
+        tk.Entry(frow, textvariable=self.var_sb_search, font=("Barlow", 10), relief="solid", bd=1).pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=3)
+        self.var_sb_search.trace_add("write", lambda *_: self._populate_sbar_catalog())
+
+        rwrap = tk.Frame(right, bg="#FFFFFF", highlightbackground="#CBD5E1", highlightthickness=1)
+        rwrap.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
+        sb_r = ttk.Scrollbar(rwrap, orient=tk.VERTICAL)
+        self.lst_sb_catalog = tk.Listbox(rwrap, yscrollcommand=sb_r.set, font=("Barlow", 10), bg="#FFFFFF", fg="#0F172A", selectbackground="#0284C7", selectforeground="#FFFFFF", activestyle="none", bd=0, highlightthickness=0)
+        sb_r.config(command=self.lst_sb_catalog.yview)
+        sb_r.pack(side=tk.RIGHT, fill=tk.Y)
+        self.lst_sb_catalog.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=4, pady=4)
+        self.lst_sb_catalog.bind("<Double-Button-1>", lambda _e: self._add_sbar_item())
+
+        tk.Button(
+            right, text="Add Selected Command to Floating S-Key Bar",
+            command=self._add_sbar_item, bg="#0284C7", fg="#FFFFFF",
+            activebackground="#0369A1", activeforeground="#FFFFFF", relief="flat",
+            font=("Barlow", 10, "bold"), pady=7, cursor="hand2"
+        ).pack(fill=tk.X)
+
+    # =====================================================================
+    #  TAB 3: CUSTOM KEYBOARD SHORTCUTS (ANY KEY -> ANY FEATURE)
+    # =====================================================================
+    def _build_tab_keyboard(self) -> None:
+        tab = tk.Frame(self.notebook, bg="#F8FAFC")
+        self.notebook.add(tab, text="3. Custom Keyboard Shortcuts")
+
+        top_bar = tk.Frame(tab, bg="#F1F5F9", height=46, padx=12, pady=7, highlightbackground="#E2E8F0", highlightthickness=1)
+        top_bar.pack(side=tk.TOP, fill=tk.X)
+
+        self.var_kbd_enabled = tk.BooleanVar(value=bool(self.profile.get("enable_keyboard_shortcuts", True)))
+        ttk.Checkbutton(top_bar, text="Enable Custom Keyboard Shortcuts", variable=self.var_kbd_enabled, style="Bar.TCheckbutton").pack(side=tk.LEFT, padx=(0, 14))
+
+        ttk.Label(top_bar, text="Press Any Key / Combo:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 6))
+        self.var_kbd_capture = tk.StringVar(value="")
+        self.ent_kbd_capture = tk.Entry(top_bar, textvariable=self.var_kbd_capture, font=("Barlow", 10, "bold"), width=18, relief="solid", bd=1, justify="center", bg="#FFFFFF", fg="#0369A1")
+        self.ent_kbd_capture.pack(side=tk.LEFT, padx=(0, 12), ipady=2)
+        self.ent_kbd_capture.bind("<KeyPress>", self._on_capture_kbd_key)
+
+        ttk.Label(top_bar, text="Scope:", style="Bar.TLabel").pack(side=tk.LEFT, padx=(0, 6))
+        self.var_kbd_scope = tk.StringVar(value="All")
+        ttk.Combobox(top_bar, textvariable=self.var_kbd_scope, state="readonly", width=11, values=SCOPE_OPTIONS).pack(side=tk.LEFT, padx=(0, 12))
+
+        tk.Label(top_bar, text="(Click the box above and press e.g. E, F3, Alt+M, or Ctrl+Shift+D)", bg="#F1F5F9", fg="#64748B", font=("Barlow", 8)).pack(side=tk.LEFT)
+
+        body = tk.Frame(tab, bg="#F8FAFC")
+        body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=12, pady=10)
+
+        left = tk.Frame(body, bg="#F8FAFC", width=570)
+        left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 12))
+
+        tk.Label(left, text="Active Keyboard Shortcuts (Any Key -> Any Fusion / Suite Feature):", bg="#F8FAFC", fg="#1B365D", font=("Barlow", 10, "bold"), anchor="w").pack(fill=tk.X, pady=(0, 6))
+
+        twrap = tk.Frame(left, bg="#FFFFFF", highlightbackground="#CBD5E1", highlightthickness=1)
+        twrap.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
+        sb_t = ttk.Scrollbar(twrap, orient=tk.VERTICAL)
+        self.tree_kbd = ttk.Treeview(
+            twrap,
+            columns=("key", "label", "cmd", "scope"),
+            show="headings",
+            selectmode="browse",
+            yscrollcommand=sb_t.set,
+        )
+        self.tree_kbd.heading("key", text="Shortcut Key")
+        self.tree_kbd.heading("label", text="Command Name")
+        self.tree_kbd.heading("cmd", text="Fusion Command ID")
+        self.tree_kbd.heading("scope", text="Scope")
+        self.tree_kbd.column("key", width=115, anchor="center")
+        self.tree_kbd.column("label", width=185, anchor="w")
+        self.tree_kbd.column("cmd", width=170, anchor="w")
+        self.tree_kbd.column("scope", width=75, anchor="center")
+        sb_t.config(command=self.tree_kbd.yview)
+        sb_t.pack(side=tk.RIGHT, fill=tk.Y)
+        self.tree_kbd.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+        tk.Button(
+            left, text="Remove Selected Shortcut", command=self._remove_kbd_shortcut,
+            bg="#FEF2F2", fg="#B91C1C", relief="solid", bd=1,
+            font=("Barlow", 9, "bold"), pady=5, cursor="hand2"
+        ).pack(fill=tk.X)
+
+        tk.Frame(body, bg="#E2E8F0", width=1).pack(side=tk.LEFT, fill=tk.Y, padx=(0, 12))
+
+        right = tk.Frame(body, bg="#F8FAFC", width=480)
+        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+        frow = tk.Frame(right, bg="#F8FAFC")
+        frow.pack(fill=tk.X, pady=(0, 6))
+        tk.Label(frow, text="Filter:", bg="#F8FAFC", fg="#334155", font=("Barlow", 9, "bold")).pack(side=tk.LEFT, padx=(0, 6))
+        self.var_k_cat = tk.StringVar(value="All Commands")
+        cmb_kc = ttk.Combobox(frow, textvariable=self.var_k_cat, state="readonly", width=18, values=CATEGORIES)
+        cmb_kc.pack(side=tk.LEFT, padx=(0, 8))
+        cmb_kc.bind("<<ComboboxSelected>>", lambda _e: self._populate_kbd_catalog())
+
+        tk.Label(frow, text="Search:", bg="#F8FAFC", fg="#334155", font=("Barlow", 9, "bold")).pack(side=tk.LEFT, padx=(0, 6))
+        self.var_k_search = tk.StringVar()
+        tk.Entry(frow, textvariable=self.var_k_search, font=("Barlow", 10), relief="solid", bd=1).pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=3)
+        self.var_k_search.trace_add("write", lambda *_: self._populate_kbd_catalog())
+
+        rwrap = tk.Frame(right, bg="#FFFFFF", highlightbackground="#CBD5E1", highlightthickness=1)
+        rwrap.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
+        sb_k = ttk.Scrollbar(rwrap, orient=tk.VERTICAL)
+        self.lst_k_catalog = tk.Listbox(rwrap, yscrollcommand=sb_k.set, font=("Barlow", 10), bg="#FFFFFF", fg="#0F172A", selectbackground="#0284C7", selectforeground="#FFFFFF", activestyle="none", bd=0, highlightthickness=0)
+        sb_k.config(command=self.lst_k_catalog.yview)
+        sb_k.pack(side=tk.RIGHT, fill=tk.Y)
+        self.lst_k_catalog.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=4, pady=4)
+        self.lst_k_catalog.bind("<Double-Button-1>", lambda _e: self._bind_kbd_shortcut())
+
+        tk.Button(
+            right, text="Bind Key Combo to Selected Feature",
+            command=self._bind_kbd_shortcut, bg="#0284C7", fg="#FFFFFF",
+            activebackground="#0369A1", activeforeground="#FFFFFF", relief="flat",
+            font=("Barlow", 10, "bold"), pady=7, cursor="hand2"
+        ).pack(fill=tk.X)
+
+    # =====================================================================
+    #  TAB 1 LOGIC (MOUSE GESTURES)
+    # =====================================================================
+    def _filter_catalog(self, cat: str, query: str) -> List[Dict[str, str]]:
+        q = query.strip().lower()
+        out: List[Dict[str, str]] = []
+        for entry in self.all_commands:
+            ecat = entry.get("category", "")
+            if cat != "All Commands" and ecat != cat:
+                continue
+            if q:
+                hay = f"{entry.get('name', '')} {entry.get('cmd', '')} {ecat} {entry.get('label', '')}".lower()
+                if q not in hay:
+                    continue
+            out.append(entry)
+        return out
+
+    def _populate_gesture_cmds(self) -> None:
+        self._filtered_gesture_cmds = self._filter_catalog(self.var_g_cat.get(), self.var_g_search.get())
+        self.lst_g_cmds.delete(0, tk.END)
+        for e in self._filtered_gesture_cmds:
+            self.lst_g_cmds.insert(tk.END, f"[{e.get('category', 'Fusion')}]  {e.get('name', '')}   —   {e.get('cmd', '')}")
 
     def _current_direction_count(self) -> int:
         idx = self.cmb_dirs.current()
@@ -454,9 +713,7 @@ class FusionGestureEditorApp:
         return slots[sec]
 
     def _get_selected_slot_dict(self) -> dict:
-        env = self._current_env()
-        idx = self._selected_slot_index()
-        return self.profile["gestures"][env][idx]
+        return self.profile["gestures"][self._current_env()][self._selected_slot_index()]
 
     def _on_direction_changed(self, _evt=None) -> None:
         self.profile["direction_count"] = self._current_direction_count()
@@ -465,8 +722,7 @@ class FusionGestureEditorApp:
 
     def _on_wheel_click(self, event: tk.Event) -> None:
         cx = cy = self.WHEEL_CANVAS_SIZE / 2.0
-        dx = event.x - cx
-        dy = event.y - cy
+        dx, dy = event.x - cx, event.y - cy
         dist = math.hypot(dx, dy)
         inner_r = max(38.0, min(68.0, self.WHEEL_PREVIEW_RADIUS * 0.43))
         if dist < inner_r or dist > self.WHEEL_PREVIEW_RADIUS + 28.0:
@@ -490,44 +746,17 @@ class FusionGestureEditorApp:
         self.var_slot_label.set(slot.get("label", ""))
 
         ppm = self.renderer.render_to_ppm_bytes(
-            self.WHEEL_CANVAS_SIZE,
-            self.WHEEL_PREVIEW_RADIUS,
-            self.profile,
-            env,
-            self._selected_sector,
-            bg_rgb=(248, 250, 252),
+            self.WHEEL_CANVAS_SIZE, self.WHEEL_PREVIEW_RADIUS, self.profile, env, self._selected_sector, bg_rgb=(248, 250, 252)
         )
         self._wheel_photo = tk.PhotoImage(data=ppm)
         self.wheel_canvas.delete("all")
         self.wheel_canvas.create_image(0, 0, anchor=tk.NW, image=self._wheel_photo)
 
-    def _populate_command_list(self) -> None:
-        cat = self.var_category.get()
-        q = self.var_search.get().strip().lower()
-        filtered: List[Dict[str, str]] = []
-        for entry in self.all_commands:
-            ecat = entry.get("category", "")
-            if cat != "All Commands" and ecat != cat:
-                continue
-            if q:
-                hay = f"{entry.get('name', '')} {entry.get('cmd', '')} {ecat} {entry.get('label', '')}".lower()
-                if q not in hay:
-                    continue
-            filtered.append(entry)
-
-        self._filtered_commands = filtered
-        self.lst_commands.delete(0, tk.END)
-        for entry in filtered:
-            self.lst_commands.insert(tk.END, f"[{entry.get('category', 'Fusion')}]  {entry.get('name', '')}   —   {entry.get('cmd', '')}")
-
-    def _on_assign_selected(self) -> None:
-        sel = self.lst_commands.curselection()
+    def _on_assign_gesture_cmd(self) -> None:
+        sel = self.lst_g_cmds.curselection()
         if not sel:
             return
-        idx = sel[0]
-        if idx < 0 or idx >= len(self._filtered_commands):
-            return
-        entry = self._filtered_commands[idx]
+        entry = self._filtered_gesture_cmds[sel[0]]
         slot = self._get_selected_slot_dict()
         slot["cmd"] = entry.get("cmd", "")
         slot["label"] = entry.get("label") or entry.get("name", "")[:14]
@@ -544,65 +773,127 @@ class FusionGestureEditorApp:
         slot["label"] = ""
         self._refresh_wheel_and_slot_info()
 
-    def _on_reset_defaults(self) -> None:
-        if not messagebox.askyesno(
-            "Reset to SolidWorks Defaults",
-            "Restore all 4 environments (Sketch, Design, Assembly, Drawing) to your default SolidWorks 12-direction layout?",
-            parent=self.root,
-        ):
-            return
-        self.profile = default_fusion_gesture_profile()
-        self.var_enabled.set(bool(self.profile["enabled"]))
-        self.cmb_dirs.current(2)
-        self.cmb_trigger.current(0)
-        self.var_thresh.set(int(self.profile["drag_threshold_px"]))
-        self.var_radius.set(int(self.profile["wheel_radius_px"]))
-        self._selected_sector = 0
-        self._refresh_wheel_and_slot_info()
+    # =====================================================================
+    #  TAB 2 LOGIC (S-KEY QUICK BAR)
+    # =====================================================================
+    def _on_capture_sbar_key(self, event: tk.Event) -> str:
+        combo = _tk_event_to_combo(event)
+        if combo and combo != "Escape":
+            self.var_sbar_key.set(combo)
+        return "break"
 
-    def _on_import_json(self) -> None:
-        path = filedialog.askopenfilename(
-            parent=self.root,
-            title="Import Fusion Mouse Gesture Profile (.json)",
-            filetypes=[("JSON Profile", "*.json"), ("All Files", "*.*")],
-        )
-        if not path:
-            return
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                loaded = json.load(f)
-            self.profile = _ensure_profile_complete(loaded)
-            self.var_enabled.set(bool(self.profile["enabled"]))
-            nd = int(self.profile["direction_count"])
-            self.cmb_dirs.current(0 if nd == 4 else (1 if nd == 8 else 2))
-            trig_idx = next((i for i, (c, _) in enumerate(TRIGGER_OPTIONS) if c == self.profile["trigger"]), 0)
-            self.cmb_trigger.current(trig_idx)
-            self.var_thresh.set(int(self.profile["drag_threshold_px"]))
-            self.var_radius.set(int(self.profile["wheel_radius_px"]))
-            self._selected_sector = 0
-            self._refresh_wheel_and_slot_info()
-        except Exception as exc:
-            messagebox.showerror("Import Failed", f"Could not load profile JSON:\n\n{exc}", parent=self.root)
+    def _populate_sbar_catalog(self) -> None:
+        self._filtered_sbar_cmds = self._filter_catalog(self.var_sb_cat.get(), self.var_sb_search.get())
+        self.lst_sb_catalog.delete(0, tk.END)
+        for e in self._filtered_sbar_cmds:
+            self.lst_sb_catalog.insert(tk.END, f"[{e.get('category', 'Fusion')}]  {e.get('name', '')}   —   {e.get('cmd', '')}")
 
-    def _on_export_json(self) -> None:
-        path = filedialog.asksaveasfilename(
-            parent=self.root,
-            title="Export Fusion Mouse Gesture Profile (.json)",
-            defaultextension=".json",
-            initialfile="fusion_sw_gestures_backup.json",
-            filetypes=[("JSON Profile", "*.json"), ("All Files", "*.*")],
-        )
-        if not path:
-            return
-        self._collect_top_bar_into_profile()
-        try:
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(self.profile, f, indent=2)
-            messagebox.showinfo("Exported", f"Saved gesture profile to:\n{path}", parent=self.root)
-        except Exception as exc:
-            messagebox.showerror("Export Failed", f"Could not save JSON:\n\n{exc}", parent=self.root)
+    def _refresh_sbar_list(self) -> None:
+        env = self.var_sbar_env.get() if self.var_sbar_env.get() in ENV_OPTIONS else "Design"
+        items = self.profile["s_bar_items"].setdefault(env, [])
+        self.lst_sbar_items.delete(0, tk.END)
+        for idx, it in enumerate(items, start=1):
+            self.lst_sbar_items.insert(tk.END, f"{idx:02d}.  {it.get('label', '')}   [{it.get('cmd', '')}]")
 
-    def _collect_top_bar_into_profile(self) -> None:
+    def _add_sbar_item(self) -> None:
+        sel = self.lst_sb_catalog.curselection()
+        if not sel:
+            return
+        entry = self._filtered_sbar_cmds[sel[0]]
+        env = self.var_sbar_env.get()
+        items = self.profile["s_bar_items"].setdefault(env, [])
+        items.append({"cmd": entry.get("cmd", ""), "label": entry.get("label") or entry.get("name", "")[:14]})
+        self._refresh_sbar_list()
+
+    def _remove_sbar_item(self) -> None:
+        sel = self.lst_sbar_items.curselection()
+        if not sel:
+            return
+        env = self.var_sbar_env.get()
+        items = self.profile["s_bar_items"].get(env, [])
+        if 0 <= sel[0] < len(items):
+            items.pop(sel[0])
+            self._refresh_sbar_list()
+
+    def _move_sbar_item(self, delta: int) -> None:
+        sel = self.lst_sbar_items.curselection()
+        if not sel:
+            return
+        i = sel[0]
+        env = self.var_sbar_env.get()
+        items = self.profile["s_bar_items"].get(env, [])
+        j = i + delta
+        if 0 <= i < len(items) and 0 <= j < len(items):
+            items[i], items[j] = items[j], items[i]
+            self._refresh_sbar_list()
+            self.lst_sbar_items.selection_set(j)
+
+    # =====================================================================
+    #  TAB 3 LOGIC (CUSTOM KEYBOARD SHORTCUTS)
+    # =====================================================================
+    def _on_capture_kbd_key(self, event: tk.Event) -> str:
+        combo = _tk_event_to_combo(event)
+        if combo:
+            if combo == "Escape":
+                self.var_kbd_capture.set("")
+            else:
+                self.var_kbd_capture.set(combo)
+        return "break"
+
+    def _populate_kbd_catalog(self) -> None:
+        self._filtered_kbd_cmds = self._filter_catalog(self.var_k_cat.get(), self.var_k_search.get())
+        self.lst_k_catalog.delete(0, tk.END)
+        for e in self._filtered_kbd_cmds:
+            self.lst_k_catalog.insert(tk.END, f"[{e.get('category', 'Fusion')}]  {e.get('name', '')}   —   {e.get('cmd', '')}")
+
+    def _refresh_kbd_tree(self) -> None:
+        for row_id in self.tree_kbd.get_children():
+            self.tree_kbd.delete(row_id)
+        for idx, b in enumerate(self.profile.get("keyboard_shortcuts", [])):
+            self.tree_kbd.insert("", tk.END, iid=str(idx), values=(b.get("key", ""), b.get("label", ""), b.get("cmd", ""), b.get("context", "All")))
+
+    def _bind_kbd_shortcut(self) -> None:
+        key_combo = self.var_kbd_capture.get().strip()
+        if not key_combo:
+            messagebox.showwarning("Press a Key First", "Click the 'Press Any Key / Combo' box at the top and press the keyboard key you want to assign (e.g. E, F3, Alt+M, or Ctrl+Shift+D).", parent=self.root)
+            self.ent_kbd_capture.focus_set()
+            return
+        sel = self.lst_k_catalog.curselection()
+        if not sel:
+            messagebox.showwarning("Select a Feature", "Select a Fusion or Production Suite feature from the list on the right first.", parent=self.root)
+            return
+        entry = self._filtered_kbd_cmds[sel[0]]
+        scope = self.var_kbd_scope.get() if self.var_kbd_scope.get() in SCOPE_OPTIONS else "All"
+        bindings = self.profile.setdefault("keyboard_shortcuts", [])
+
+        # Replace existing binding for the same key + scope cleanly
+        bindings[:] = [
+            b for b in bindings
+            if not (b.get("key", "").lower() == key_combo.lower() and b.get("context", "All") == scope)
+        ]
+        bindings.append({
+            "key": key_combo,
+            "cmd": entry.get("cmd", ""),
+            "label": entry.get("name") or entry.get("label", ""),
+            "context": scope,
+        })
+        self.var_kbd_capture.set("")
+        self._refresh_kbd_tree()
+
+    def _remove_kbd_shortcut(self) -> None:
+        sel = self.tree_kbd.selection()
+        if not sel:
+            return
+        idx = int(sel[0])
+        bindings = self.profile.get("keyboard_shortcuts", [])
+        if 0 <= idx < len(bindings):
+            bindings.pop(idx)
+            self._refresh_kbd_tree()
+
+    # =====================================================================
+    #  FOOTER ACTIONS (RESET / IMPORT / EXPORT / SAVE & APPLY)
+    # =====================================================================
+    def _sync_ui_to_profile(self) -> None:
         self.profile["enabled"] = bool(self.var_enabled.get())
         self.profile["direction_count"] = self._current_direction_count()
         self.profile["trigger"] = self._current_trigger_code()
@@ -611,12 +902,75 @@ class FusionGestureEditorApp:
         except Exception:
             self.profile["drag_threshold_px"] = 18
         try:
-            self.profile["wheel_radius_px"] = max(80, min(160, int(self.var_radius.get())))
+            self.profile["wheel_radius_px"] = max(82, min(165, int(self.var_radius.get())))
         except Exception:
             self.profile["wheel_radius_px"] = 104
+        self.profile["enable_s_key_bar"] = bool(self.var_sbar_enabled.get())
+        self.profile["s_bar_key"] = self.var_sbar_key.get().strip() or "S"
+        self.profile["enable_keyboard_shortcuts"] = bool(self.var_kbd_enabled.get())
+
+    def _sync_profile_to_ui(self) -> None:
+        self.var_enabled.set(bool(self.profile["enabled"]))
+        nd = int(self.profile["direction_count"])
+        self.cmb_dirs.current(0 if nd == 4 else (1 if nd == 8 else 2))
+        trig_idx = next((i for i, (c, _) in enumerate(TRIGGER_OPTIONS) if c == self.profile["trigger"]), 0)
+        self.cmb_trigger.current(trig_idx)
+        self.var_thresh.set(int(self.profile["drag_threshold_px"]))
+        self.var_radius.set(int(self.profile["wheel_radius_px"]))
+        self.var_sbar_enabled.set(bool(self.profile["enable_s_key_bar"]))
+        self.var_sbar_key.set(str(self.profile["s_bar_key"]))
+        self.var_kbd_enabled.set(bool(self.profile["enable_keyboard_shortcuts"]))
+        self._selected_sector = 0
+        self._refresh_wheel_and_slot_info()
+        self._refresh_sbar_list()
+        self._refresh_kbd_tree()
+
+    def _on_reset_defaults(self) -> None:
+        if not messagebox.askyesno(
+            "Reset to SolidWorks Defaults",
+            "Restore Mouse Gestures, S-Key Quick Bar, and Keyboard Shortcuts to defaults?",
+            parent=self.root,
+        ):
+            return
+        self.profile = default_fusion_gesture_profile()
+        self._sync_profile_to_ui()
+
+    def _on_import_json(self) -> None:
+        path = filedialog.askopenfilename(
+            parent=self.root,
+            title="Import Fusion Shortcuts & Gestures Profile (.json)",
+            filetypes=[("JSON Profile", "*.json"), ("All Files", "*.*")],
+        )
+        if not path:
+            return
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            self.profile = _ensure_profile_complete(loaded)
+            self._sync_profile_to_ui()
+        except Exception as exc:
+            messagebox.showerror("Import Failed", f"Could not load profile JSON:\n\n{exc}", parent=self.root)
+
+    def _on_export_json(self) -> None:
+        path = filedialog.asksaveasfilename(
+            parent=self.root,
+            title="Export Fusion Shortcuts & Gestures Profile (.json)",
+            defaultextension=".json",
+            initialfile="fusion_shortcuts_profile.json",
+            filetypes=[("JSON Profile", "*.json"), ("All Files", "*.*")],
+        )
+        if not path:
+            return
+        self._sync_ui_to_profile()
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(self.profile, f, indent=2)
+            messagebox.showinfo("Exported", f"Saved profile to:\n{path}", parent=self.root)
+        except Exception as exc:
+            messagebox.showerror("Export Failed", f"Could not save JSON:\n\n{exc}", parent=self.root)
 
     def _on_save_and_apply(self) -> None:
-        self._collect_top_bar_into_profile()
+        self._sync_ui_to_profile()
         try:
             os.makedirs(os.path.dirname(os.path.abspath(self.profile_path)), exist_ok=True)
             with open(self.profile_path, "w", encoding="utf-8") as f:
@@ -625,16 +979,14 @@ class FusionGestureEditorApp:
             messagebox.showerror("Save Failed", f"Could not write profile:\n\n{exc}", parent=self.root)
             return
 
-        if self.notify_port > 0:
-            try:
-                sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                sock.sendto(b'{"reload_profile":true}', ("127.0.0.1", self.notify_port))
-                sock.close()
-            except Exception:
-                pass
-        self._on_close()
+        self._send_notify({"reload_profile": True})
+        self._cleanup_and_destroy()
 
     def _on_close(self) -> None:
+        self._send_notify({"editor_paused": False})
+        self._cleanup_and_destroy()
+
+    def _cleanup_and_destroy(self) -> None:
         try:
             self.renderer.shutdown()
         except Exception:
@@ -670,10 +1022,14 @@ def main() -> None:
     _start_parent_watchdog(parent_pid, root)
 
     if smoke:
-        # Exercise selection, assignment, preview render, and clean teardown
+        # Exercise all 3 tabs: wheel render, S-Key bar, and custom keyboard shortcut binding
         app._selected_sector = 3
         app._refresh_wheel_and_slot_info()
         assert app._wheel_photo is not None and app._wheel_photo.width() == app.WHEEL_CANVAS_SIZE
+        app.var_kbd_capture.set("F4")
+        app.lst_k_catalog.selection_set(0)
+        app._bind_kbd_shortcut()
+        assert any(b["key"] == "F4" for b in app.profile["keyboard_shortcuts"])
         app._on_close()
         return
 
