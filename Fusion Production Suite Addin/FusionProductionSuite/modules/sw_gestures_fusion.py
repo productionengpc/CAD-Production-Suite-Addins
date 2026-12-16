@@ -55,7 +55,7 @@ def active_slot_indices(direction_count: int) -> List[int]:
     if direction_count == 4:
         return [0, 3, 6, 9]
     if direction_count == 8:
-        return [0, 2, 3, 5, 6, 8, 9, 11]
+        return [0, 2, 3, 5, 6, 7, 9, 11]
     return list(range(12))
 
 
