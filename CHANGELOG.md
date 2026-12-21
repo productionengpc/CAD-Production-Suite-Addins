@@ -8,13 +8,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Changed
-- **Unified VS Code / SolidWorks Keyboard Shortcuts UI (Both Inventor & Fusion):** Replaced the multi-panel Tab 3 layout in `ShortcutsManagerDialog.cs` (Inventor) and `gesture_editor_proc.py` (Fusion) with a single searchable feature table, `Assigned Only (N)` toggle, and a centered Barlow **Press Key** popup — just search a feature, double-click its row, press any key or combo, and you're done (with automatic conflict detection and one-key `Backspace`/`Delete` clearing).
-- **Fusion Mouse Gesture Wheel (`gesture_helper_proc.py`, `sw_gestures_fusion.py`):** Matched Autodesk Inventor's reference `GestureWheelOverlayForm` & `GestureVectorIcons` pixel-for-pixel — added Per-Monitor High-DPI awareness, frosted vertical/diagonal GDI+ `LinearGradientBrush` fills, all 24 rounded-cap vector CAD icons, exact Barlow point sizing (`6.6pt`/`7.6pt`/`7.0pt`/`8.8pt`) with `NoWrap` + ellipsis micro-labels, white-rimmed directional pointer dot, `HWND_TOPMOST` z-order enforcement, live context-sync redraw on workspace switch, and 8-direction slot alignment.
+---
+
+## [1.1.0] - 2026-12-16
 
 ### Added
 - **Fusion Custom Keyboard Shortcuts & Floating S-Key Quick Bar (`gesture_editor_proc.py`, `gesture_helper_proc.py`, `sw_gestures_fusion.py`, `FusionProductionSuite.py`):** Upgraded Fusion's customizer to the full 3-tab Barlow manager matching Inventor (`1. Mouse Gestures`, `2. SolidWorks 'S'-Key Quick Bar`, `3. Custom Keyboard Shortcuts`), allowing users to bind any keyboard key or key combo to any Fusion or Production Suite feature with optional environment scoping, native GDI+ floating S-Key Quick Bar, zero-GIL `WH_KEYBOARD_LL` hook, and instant UDP hot-reload.
-- Proper GitHub version-control setup: `develop` integration branch, `.gitattributes`, `CHANGELOG.md`, GitHub Actions CI workflow, PR/Issue templates, `CODEOWNERS`, and repository labels.
+- **Documentation (`README.md`):** Added complete Mouse Gestures, `S`-Key Quick Bar, and unified Keyboard Shortcuts usage guide (including environment-specific command guidance for Part vs. Assembly tools like `Direct Edit`).
+- **GitHub Engineering Setup:** `develop` integration branch, `.gitattributes`, `CHANGELOG.md`, GitHub Actions CI workflow (`.github/workflows/ci.yml`), PR/Issue templates, `CODEOWNERS`, and repository labels.
+
+### Changed
+- **Unified VS Code / SolidWorks Keyboard Shortcuts UI (Both Inventor & Fusion):** Replaced the multi-panel Tab 3 layout in `ShortcutsManagerDialog.cs` (Inventor) and `gesture_editor_proc.py` (Fusion) with a single searchable feature table, `Assigned Only (N)` toggle, and a centered Barlow **Press Key** popup — search any feature, double-click its row, press any key or combo, and you're done (with automatic conflict detection and one-key `Backspace`/`Delete` clearing).
+- **Fusion Mouse Gesture Wheel (`gesture_helper_proc.py`, `sw_gestures_fusion.py`):** Matched Autodesk Inventor's reference `GestureWheelOverlayForm` & `GestureVectorIcons` pixel-for-pixel — added Per-Monitor High-DPI awareness, frosted vertical/diagonal GDI+ `LinearGradientBrush` fills, all 24 rounded-cap vector CAD icons, exact Barlow point sizing (`6.6pt`/`7.6pt`/`7.0pt`/`8.8pt`) with `NoWrap` + ellipsis micro-labels, white-rimmed directional pointer dot, `HWND_TOPMOST` z-order enforcement, live context-sync redraw on workspace switch, and 8-direction slot alignment.
 
 ---
 

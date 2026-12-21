@@ -8,10 +8,41 @@ Zero-dependency engineering and manufacturing automation suites for **Autodesk I
 
 | Folder | Target CAD | Description |
 |---|---|---|
-| `Inventor Production Suite Addin/` | **Autodesk Inventor 2025+** | Unified **Design & Production** ribbon suite combining Sheet-Metal Laser DXF + Etch Mark, Bend Sequence & Drawings, DFM & PEM Hole Auditors, Drawing QC Auditor, Bulk iProperties & Routing, ECO Revision Diff, Production BOM & Costing, 2D Sheet Nesting, Weldment & Hardware Kitting, Press-Brake Capacity Planner, Code-128 Barcode Shop Travelers, Packing & Lifting CG, One-Click Release Packager, and SolidWorks-style 4/8/12-Direction Mouse Gestures + `S`-Key Quick Bar + Keyboard Shortcuts. |
-| `Fusion Production Suite Addin/` | **Autodesk Fusion** | Pure-Python **DESIGN & PRODUCTION** tab add-in mirroring the full production workflow (Batch DXF + Laser Etch, Bend Setup Sheets, DFM & PEM Audit, Bulk Properties, ECO Diff, Production BOM & Costing, 2D Nesting, Weldment/Hardware Kitting, Press-Brake Planner, Barcode Travelers, Packing/CG, One-Click Release Pack) plus zero-GIL GDI+ SolidWorks 4/8/12-Direction Mouse Gestures and a visual click-the-wheel customizer. |
+| `Inventor Production Suite Addin/` | **Autodesk Inventor 2025+** | Unified **Design & Production** ribbon suite combining Sheet-Metal Laser DXF + Etch Mark, Bend Sequence & Drawings, DFM & PEM Hole Auditors, Drawing QC Auditor, Bulk iProperties & Routing, ECO Revision Diff, Production BOM & Costing, 2D Sheet Nesting, Weldment & Hardware Kitting, Press-Brake Capacity Planner, Code-128 Barcode Shop Travelers, Packing & Lifting CG, One-Click Release Packager, and SolidWorks-style 4/8/12-Direction Mouse Gestures + `S`-Key Quick Bar + Custom Keyboard Shortcuts. |
+| `Fusion Production Suite Addin/` | **Autodesk Fusion** | Pure-Python **DESIGN & PRODUCTION** tab add-in mirroring the full production workflow (Batch DXF + Laser Etch, Bend Setup Sheets, DFM & PEM Audit, Bulk Properties, ECO Diff, Production BOM & Costing, 2D Nesting, Weldment/Hardware Kitting, Press-Brake Planner, Barcode Travelers, Packing/CG, One-Click Release Pack) plus zero-GIL native GDI+ SolidWorks 4/8/12-Direction Mouse Gestures, Floating `S`-Key Quick Bar, and Custom Keyboard Shortcuts. |
 | `Inventor DXF Export Addin/` | **Autodesk Inventor 2025+** | Original standalone Sheet-Metal Flat Pattern DXF Export & V-Notch add-in (archived reference; merged into `Inventor Production Suite Addin`). |
 | `Inventor Bend Sequence Addin/` | **Autodesk Inventor 2025+** | Original standalone Sheet-Metal Bend Sequence & Drawing Generator add-in (archived reference; merged into `Inventor Production Suite Addin`). |
+
+---
+
+## SolidWorks-Style Mouse Gestures, `S`-Key Quick Bar & Keyboard Shortcuts
+
+Both **Inventor 2025+** and **Autodesk Fusion** share the same **3-Tab Barlow Shortcuts Manager** and identical frosted per-pixel-alpha GDI+ radial wheel HUD (24 vector CAD icons, High-DPI aware, zero lag).
+
+### Where to Open It
+- **Autodesk Inventor 2025+:** **Design & Production** ribbon tab → **Mouse Gestures & Shortcuts**
+- **Autodesk Fusion:** **DESIGN & PRODUCTION** ribbon tab → **Gestures & Shortcuts**
+
+### Tab 1 — Mouse Gestures (4 / 8 / 12 Directions)
+1. Hold **Right-Click + Drag** in the viewport (or switch trigger to `Alt + Right-Click`, `Side Button X1`, `Side Button X2`, or `Middle-Click`).
+2. To customize any direction: choose **Env** (`Sketch`, `Part`/`Design`, `Assembly`, `Drawing`), **click any wedge on the live wheel**, search and double-click any CAD or Production Suite command, and click **Save & Apply Live**.
+
+### Tab 2 — SolidWorks `S`-Key Quick Bar
+- Press **`S`** (or customize the activation hotkey) in the viewport to open a floating **Barlow** quick-action toolbar right at your cursor for the active environment.
+- Add, remove, or reorder buttons per environment (`Sketch`, `Part`/`Design`, `Assembly`, `Drawing`).
+
+### Tab 3 — Custom Keyboard Shortcuts (Any Key → Any Feature)
+Uses a fast **VS Code / SolidWorks unified searchable table** in both Inventor and Fusion:
+1. Ensure **Enable Keyboard Shortcuts** is checked.
+2. Type the feature name in **Search** (e.g., `Direct Edit`, `Fillet`, `Flange`, `Extrude`, `Measure`, `Batch DXF`).
+3. **Double-click the row** *(or press `Enter`)* → a centered **Press Key** popup appears → press **any single key or combo** (`Q`, `F3`, `Alt+F`, `Ctrl+Shift+D`, etc.).
+   - **Conflict check:** Automatically warns if that key is already assigned to another feature and offers one-click reassignment.
+   - **Clear a shortcut:** Press `Delete` or `Backspace` on any selected row (or inside the key prompt).
+   - **Assigned Only (N):** Toggle to view only your active shortcuts at a glance.
+   - **Backup / Share:** Use **Export Profile (.json)** / **Import Profile (.json)** to copy your shortcuts across workstations.
+4. Click **Save & Apply Live** — activates immediately with no restart required.
+
+> **Tip — Environment-Specific CAD Commands:** Shortcuts execute the underlying CAD command in the active workspace. Some CAD features are only enabled by Inventor/Fusion in their matching environment — for example, **Direct Edit (`PartDirectCmd`)** in Inventor is only active inside a **Part / Sheet Metal (`.ipt`)** document or when **in-place editing a part** inside an assembly (it is disabled at the top-level `.iam` Assembly level).
 
 ---
 
@@ -23,3 +54,10 @@ Zero-dependency engineering and manufacturing automation suites for **Autodesk I
 
 ### Autodesk Fusion
 - Double-click `Fusion Production Suite Addin\Install_Fusion.bat` (deploys to `%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\FusionProductionSuite`), then open Fusion (`Shift+S` → **Add-Ins** → `FusionProductionSuite` → **Run**).
+
+---
+
+## Branching & Version Control
+- **`main`**: Stable, tagged releases (see [CHANGELOG.md](CHANGELOG.md) and GitHub Releases).
+- **`develop`**: Active integration branch verified by **GitHub Actions CI** (`.github/workflows/ci.yml`).
+- **`feat/*`, `fix/*`, `docs/*`, `chore/*`**: Short-lived branches merged via Pull Request after CI passes.
