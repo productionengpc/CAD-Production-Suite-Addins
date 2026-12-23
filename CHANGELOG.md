@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Manual G-Code Studio (`Manual G Code Suite`, v1.2.0):** Built a standalone, local-first Python + PySide6 Windows desktop CNC training, macro IDE, and simulation suite styled with **Barlow** typography for transitioning from Autodesk Fusion CAM to hand-written Fanuc ISO, Haas NGC, and Tormach 1100MX (PathPilot) G-code:
+  - **14 Integrated Modules:** Dashboard, 6-Level Learning Center with quizzes, 3-Axis Milling & 2-Axis Turning Workbenches, Industrial G-Code Editor IDE, Live 2D QPainter Backplot + Interpreted 3D NumPy/Matplotlib Stock Removal, Macro Programming Studio (Fanuc Custom Macro B, Haas, PathPilot O-words, 14 parametric projects, variable watch, execution trace, step-through breakpoints), Fusion-to-Manual 3-way comparator & `.NC` decoder, Blueprint Drawing Challenges with geometry grading, EV Production Program Library, Program A vs B Cycle-Time Optimizer, Machining Calculators (`G21`/`G20`), Searchable G/M/Macro Reference, and Controller Settings.
+  - **Interactive & Safety Upgrades:** Hover crosshair + live coordinate/segment readout on 2D backplot, click-move-to-line editor sync, double-click diagnostics jump, live plain-English current-line explainer, quick-insert G-code snippet bar, interactive Tool Table with true `G41`/`G42` compensated tool-center path preview, Mill Clamp & Lathe Chuck Jaw keep-out collision detection, Barlow-styled HTML Setup Sheet exporter, `build_exe.bat` PyInstaller script, and 25 automated `pytest` tests.
+
 ---
 
 ## [1.1.0] - 2026-12-16
