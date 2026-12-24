@@ -20,21 +20,21 @@ jobs:
           python-version: '3.13'
 
       - name: Compile all Fusion Python modules
-        run: python -m compileall -q "Fusion Production Suite Addin/FusionProductionSuite"
+        run: python -m compileall -q "Fusion/Fusion Production Suite Addin/FusionProductionSuite"
 
       - name: Run Fusion Suite unit tests
-        run: python "Fusion Production Suite Addin/tests/test_fusion_suite.py"
+        run: python "Fusion/Fusion Production Suite Addin/tests/test_fusion_suite.py"
 
       - name: Verify Fusion manifest and Barlow typography
         shell: pwsh
         run: |
-          $manifest = Get-Content "Fusion Production Suite Addin/FusionProductionSuite/FusionProductionSuite.manifest" -Raw | ConvertFrom-Json -AsHashtable
+          $manifest = Get-Content "Fusion/Fusion Production Suite Addin/FusionProductionSuite/FusionProductionSuite.manifest" -Raw | ConvertFrom-Json -AsHashtable
           if ($manifest["autodeskProduct"] -ne "Fusion") { throw "Invalid Fusion manifest autodeskProduct" }
-          $xlsx = Get-Content "Fusion Production Suite Addin/FusionProductionSuite/core/xlsx_writer.py" -Raw
+          $xlsx = Get-Content "Fusion/Fusion Production Suite Addin/FusionProductionSuite/core/xlsx_writer.py" -Raw
           if ($xlsx -notmatch 'Barlow') { throw "Barlow font missing in Fusion xlsx_writer.py" }
-          $hud = Get-Content "Fusion Production Suite Addin/FusionProductionSuite/modules/gesture_helper_proc.py" -Raw
+          $hud = Get-Content "Fusion/Fusion Production Suite Addin/FusionProductionSuite/modules/gesture_helper_proc.py" -Raw
           if ($hud -notmatch 'Barlow') { throw "Barlow font missing in Fusion gesture_helper_proc.py" }
-          $editor = Get-Content "Fusion Production Suite Addin/FusionProductionSuite/modules/gesture_editor_proc.py" -Raw
+          $editor = Get-Content "Fusion/Fusion Production Suite Addin/FusionProductionSuite/modules/gesture_editor_proc.py" -Raw
           if ($editor -notmatch 'Barlow') { throw "Barlow font missing in Fusion gesture_editor_proc.py" }
           Write-Host "Fusion manifest and Barlow typography checks passed."
 
@@ -49,10 +49,10 @@ jobs:
         shell: pwsh
         run: |
           $xmlFiles = @(
-            "Inventor Production Suite Addin/InventorProductionSuite/Autodesk.InventorProductionSuite.Inventor.addin",
-            "Inventor Production Suite Addin/InventorProductionSuite/InventorProductionSuite.csproj",
-            "Inventor Production Suite Addin/InventorProductionSuite.Tests/InventorProductionSuite.Tests.csproj",
-            "Inventor Production Suite Addin/Portable_Installer/AddinFiles/Autodesk.InventorProductionSuite.Inventor.addin"
+            "Inventor/Inventor Production Suite Addin/InventorProductionSuite/Autodesk.InventorProductionSuite.Inventor.addin",
+            "Inventor/Inventor Production Suite Addin/InventorProductionSuite/InventorProductionSuite.csproj",
+            "Inventor/Inventor Production Suite Addin/InventorProductionSuite.Tests/InventorProductionSuite.Tests.csproj",
+            "Inventor/Inventor Production Suite Addin/Portable_Installer/AddinFiles/Autodesk.InventorProductionSuite.Inventor.addin"
           )
           foreach ($f in $xmlFiles) {
             [void][xml](Get-Content $f -Raw)
@@ -62,13 +62,13 @@ jobs:
       - name: Verify Barlow typography & Portable Installer staging
         shell: pwsh
         run: |
-          $xlsx = Get-Content "Inventor Production Suite Addin/InventorProductionSuite/Core/SimpleXlsxWriter.cs" -Raw
+          $xlsx = Get-Content "Inventor/Inventor Production Suite Addin/InventorProductionSuite/Core/SimpleXlsxWriter.cs" -Raw
           if ($xlsx -notmatch 'Barlow') { throw "Barlow font missing in Inventor SimpleXlsxWriter.cs" }
-          $wheel = Get-Content "Inventor Production Suite Addin/InventorProductionSuite/Modules/SwShortcuts/GestureWheelOverlayForm.cs" -Raw
+          $wheel = Get-Content "Inventor/Inventor Production Suite Addin/InventorProductionSuite/Modules/SwShortcuts/GestureWheelOverlayForm.cs" -Raw
           if ($wheel -notmatch 'Barlow') { throw "Barlow font missing in Inventor GestureWheelOverlayForm.cs" }
-          $stagedDll = "Inventor Production Suite Addin/Portable_Installer/AddinFiles/InventorProductionSuite.dll"
+          $stagedDll = "Inventor/Inventor Production Suite Addin/Portable_Installer/AddinFiles/InventorProductionSuite.dll"
           if (!(Test-Path $stagedDll)) { throw "Missing staged DLL in Portable_Installer/AddinFiles" }
-          $strayPdb = Get-ChildItem "Inventor Production Suite Addin/Portable_Installer" -Recurse -Filter "*.pdb"
+          $strayPdb = Get-ChildItem "Inventor/Inventor Production Suite Addin/Portable_Installer" -Recurse -Filter "*.pdb"
           if ($strayPdb) { throw "Unexpected .pdb debug symbols committed inside Portable_Installer" }
           Write-Host "Inventor integrity & Barlow checks passed."
 
@@ -80,23 +80,23 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build SOLIDWORKS Production Suite (Release | x64)
-        run: dotnet build "SolidWorks Production Suite Addin/SolidWorksProductionSuite.sln" -c Release -p:Platform=x64
+        run: dotnet build "SolidWorks/SolidWorks Production Suite Addin/SolidWorksProductionSuite.sln" -c Release -p:Platform=x64
 
       - name: Run SOLIDWORKS Suite unit tests
-        run: '"SolidWorks Production Suite Addin/SolidWorksProductionSuite.Tests/bin/x64/Release/net48/SolidWorksProductionSuite.Tests.exe"'
+        run: '"SolidWorks/SolidWorks Production Suite Addin/SolidWorksProductionSuite.Tests/bin/x64/Release/net48/SolidWorksProductionSuite.Tests.exe"'
         shell: cmd
 
       - name: Verify Barlow typography & Portable Installer staging
         shell: pwsh
         run: |
-          $xlsx = Get-Content "SolidWorks Production Suite Addin/SolidWorksProductionSuite/Core/SimpleXlsxWriter.cs" -Raw
+          $xlsx = Get-Content "SolidWorks/SolidWorks Production Suite Addin/SolidWorksProductionSuite/Core/SimpleXlsxWriter.cs" -Raw
           if ($xlsx -notmatch 'Barlow') { throw "Barlow font missing in SOLIDWORKS SimpleXlsxWriter.cs" }
-          $ui = Get-Content "SolidWorks Production Suite Addin/SolidWorksProductionSuite/Core/SwReportViewer.cs" -Raw
+          $ui = Get-Content "SolidWorks/SolidWorks Production Suite Addin/SolidWorksProductionSuite/Core/SwReportViewer.cs" -Raw
           if ($ui -notmatch 'Barlow') { throw "Barlow font missing in SOLIDWORKS SwReportViewer.cs" }
-          $addin = Get-Content "SolidWorks Production Suite Addin/SolidWorksProductionSuite/SwProductionSuiteAddin.cs" -Raw
+          $addin = Get-Content "SolidWorks/SolidWorks Production Suite Addin/SolidWorksProductionSuite/SwProductionSuiteAddin.cs" -Raw
           if ($addin -notmatch 'Barlow') { throw "Barlow font missing in SOLIDWORKS SwProductionSuiteAddin.cs" }
-          $stagedDll = "SolidWorks Production Suite Addin/Portable_Installer/AddinFiles/SolidWorksProductionSuite.dll"
+          $stagedDll = "SolidWorks/SolidWorks Production Suite Addin/Portable_Installer/AddinFiles/SolidWorksProductionSuite.dll"
           if (!(Test-Path $stagedDll)) { throw "Missing staged DLL in SolidWorks Portable_Installer/AddinFiles" }
-          $strayPdb = Get-ChildItem "SolidWorks Production Suite Addin/Portable_Installer" -Recurse -Filter "*.pdb"
+          $strayPdb = Get-ChildItem "SolidWorks/SolidWorks Production Suite Addin/Portable_Installer" -Recurse -Filter "*.pdb"
           if ($strayPdb) { throw "Unexpected .pdb debug symbols committed inside SolidWorks Portable_Installer" }
           Write-Host "SOLIDWORKS build, unit tests, Barlow & staging checks passed."
