@@ -28,7 +28,7 @@ namespace SolidWorksProductionSuite.Tests
                 RunTest("SuiteHelper classifier (sheet metal, weldment, CNC, hardware, purchased, no substring false positives)", TestClassifier);
                 RunTest("SuiteHelper V-die & air-bending tonnage formulas", TestBendingMath);
                 RunTest("SimpleXlsxWriter produces valid OpenXML .xlsx with Barlow font", () => TestXlsxWriter(tempRoot));
-                RunTest("SuiteIcons generates valid 20/32/40/64/96px CommandManager BMP strips & main icon", TestSuiteIcons);
+                RunTest("SuiteIcons generates valid 20/32/40/64/96/128px CommandManager BMP strips & main icons", TestSuiteIcons);
                 RunTest("DxfEtchModule injects ETCH_MARK single-stroke lines & updates $HANDSEED", () => TestDxfEtch(tempRoot));
                 RunTest("BendSetupModule predicts short-flange-first sequence & exports Barlow HTML + XLSX", () => TestBendSetup(tempRoot));
                 RunTest("DfmPemDrawingModule catches DFM errors/warnings and PEM exact + near-miss holes", () => TestDfmAndPem(tempRoot));
@@ -73,6 +73,22 @@ namespace SolidWorksProductionSuite.Tests
             Assert(guidAttr != null, "ISwAddin missing GuidAttribute");
             Assert(string.Equals(guidAttr.Value, "DA306A0D-EAC5-4406-8610-B1DA805D9270", StringComparison.OrdinalIgnoreCase),
                 "ISwAddin GUID must match SOLIDWORKS official IID DA306A0D-EAC5-4406-8610-B1DA805D9270");
+
+            var ifaceType = (InterfaceTypeAttribute)Attribute.GetCustomAttribute(iface, typeof(InterfaceTypeAttribute));
+            Assert(ifaceType != null && ifaceType.Value == ComInterfaceType.InterfaceIsIUnknown,
+                "ISwAddin must use ComInterfaceType.InterfaceIsIUnknown to match SOLIDWORKS swpublished vtable layout");
+            foreach (var m in iface.GetMethods())
+            {
+                Assert(m.GetCustomAttribute<DispIdAttribute>() == null,
+                    $"ISwAddin.{m.Name} must not have [DispId] (IUnknown-only vtable interface)");
+            }
+
+            Assert(SwConst.swCommandTabButton_TextBelow == 2, "swCommandTabButton_TextBelow must be 2");
+            Assert(SwConst.swCommandTabButton_TextHorizontal == 4, "swCommandTabButton_TextHorizontal must be 4");
+            Assert(SwConst.swCommandTabButton_NoFlyout == 8, "swCommandTabButton_NoFlyout must be 8");
+            Assert(SwConst.swMbStop == 4, "swMbStop must be 4");
+            Assert(SolidWorksScanner.GetSwDocType(null) == SwConst.swDocNONE, "GetSwDocType(null) must return swDocNONE");
+            Assert(SolidWorksScanner.GetSwDocType(new object()) == SwConst.swDocNONE, "GetSwDocType on plain object must not throw");
 
             var addin = typeof(SwProductionSuiteAddin);
             var comVis = (ComVisibleAttribute)Attribute.GetCustomAttribute(addin, typeof(ComVisibleAttribute));
@@ -137,8 +153,8 @@ namespace SolidWorksProductionSuite.Tests
         private static void TestSuiteIcons()
         {
             string[] strips = SuiteIcons.EnsureCommandManagerIconStrips();
-            Assert(strips.Length == 5, "Expected 5 CommandManager icon strips (20/32/40/64/96)");
-            int[] expected = { 20, 32, 40, 64, 96 };
+            int[] expected = { 20, 32, 40, 64, 96, 128 };
+            Assert(strips.Length == expected.Length, "Expected 6 CommandManager icon strips (20/32/40/64/96/128)");
             for (int i = 0; i < expected.Length; i++)
             {
                 Assert(File.Exists(strips[i]), "Missing icon strip: " + strips[i]);
@@ -148,11 +164,15 @@ namespace SolidWorksProductionSuite.Tests
                     Assert(bmp.Width == expected[i] * 15, $"Strip width should be 15 * {expected[i]}px, got {bmp.Width}");
                 }
             }
-            string main = SuiteIcons.EnsureMainIcon(32);
-            Assert(File.Exists(main), "Missing main Task Pane icon");
-            using (var mb = new Bitmap(main))
+            string[] mains = SuiteIcons.EnsureMainIcons();
+            Assert(mains.Length == expected.Length, "Expected 6 main icons (20/32/40/64/96/128)");
+            for (int i = 0; i < expected.Length; i++)
             {
-                Assert(mb.Width == 32 && mb.Height == 32, "Main icon must be 32x32");
+                Assert(File.Exists(mains[i]), "Missing main icon: " + mains[i]);
+                using (var mb = new Bitmap(mains[i]))
+                {
+                    Assert(mb.Width == expected[i] && mb.Height == expected[i], $"Main icon must be {expected[i]}x{expected[i]}");
+                }
             }
         }
 

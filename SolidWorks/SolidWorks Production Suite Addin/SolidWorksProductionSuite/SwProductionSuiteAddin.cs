@@ -29,6 +29,7 @@ namespace SolidWorksProductionSuite
         private dynamic _swApp;
         private dynamic _cmdMgr;
         private dynamic _taskPaneView;
+        private SwTaskPaneControl _taskPaneControl;
         private int _cookie;
 
         // =====================================================================
@@ -39,7 +40,8 @@ namespace SolidWorksProductionSuite
         {
             try
             {
-                string keyPath = $@"SOFTWARE\SolidWorks\AddIns\{{{t.GUID.ToString().ToUpperInvariant()}}}";
+                string guidStr = "{" + t.GUID.ToString().ToUpperInvariant() + "}";
+                string keyPath = $@"SOFTWARE\SolidWorks\AddIns\{guidStr}";
                 using (RegistryKey baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
                 using (RegistryKey rk = baseKey.CreateSubKey(keyPath))
                 {
@@ -50,6 +52,18 @@ namespace SolidWorksProductionSuite
                         rk.SetValue("Description", AddinDescription, RegistryValueKind.String);
                     }
                 }
+
+                // Also enable per-user startup so existing SOLIDWORKS profiles auto-load the add-in
+                try
+                {
+                    string startupPath = $@"SOFTWARE\SolidWorks\AddInsStartup\{guidStr}";
+                    using (RegistryKey hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+                    using (RegistryKey sk = hkcu.CreateSubKey(startupPath))
+                    {
+                        sk?.SetValue(null, 1, RegistryValueKind.DWord);
+                    }
+                }
+                catch { }
             }
             catch (Exception ex)
             {
@@ -63,11 +77,22 @@ namespace SolidWorksProductionSuite
         {
             try
             {
-                string keyPath = $@"SOFTWARE\SolidWorks\AddIns\{{{t.GUID.ToString().ToUpperInvariant()}}}";
+                string guidStr = "{" + t.GUID.ToString().ToUpperInvariant() + "}";
+                string keyPath = $@"SOFTWARE\SolidWorks\AddIns\{guidStr}";
                 using (RegistryKey baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
                 {
                     baseKey.DeleteSubKeyTree(keyPath, false);
                 }
+
+                try
+                {
+                    string startupPath = $@"SOFTWARE\SolidWorks\AddInsStartup\{guidStr}";
+                    using (RegistryKey hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+                    {
+                        hkcu.DeleteSubKeyTree(startupPath, false);
+                    }
+                }
+                catch { }
             }
             catch (Exception ex)
             {
@@ -84,10 +109,18 @@ namespace SolidWorksProductionSuite
             {
                 _swApp = ThisSW;
                 _cookie = Cookie;
-                _swApp.SetAddinCallbackInfo2(0, this, _cookie);
+                _swApp.SetAddinCallbackInfo2(0L, this, _cookie);
                 _cmdMgr = _swApp.GetCommandManager(_cookie);
 
-                AddCommandManagerTab();
+                try
+                {
+                    AddCommandManagerTab();
+                }
+                catch (Exception ex)
+                {
+                    SuiteLogger.Error("AddCommandManagerTab failed (Task Pane will still be loaded).", ex);
+                }
+
                 AddTaskPane();
 
                 SuiteLogger.Info("SOLIDWORKS Design & Production Suite connected successfully.");
@@ -116,6 +149,11 @@ namespace SolidWorksProductionSuite
                     Marshal.ReleaseComObject(_taskPaneView);
                     _taskPaneView = null;
                 }
+                if (_taskPaneControl != null)
+                {
+                    try { _taskPaneControl.Dispose(); } catch { }
+                    _taskPaneControl = null;
+                }
                 if (_swApp != null)
                 {
                     Marshal.ReleaseComObject(_swApp);
@@ -137,7 +175,7 @@ namespace SolidWorksProductionSuite
         private void AddCommandManagerTab()
         {
             string[] iconStrips = SuiteIcons.EnsureCommandManagerIconStrips();
-            string mainIcon = SuiteIcons.EnsureMainIcon(32);
+            string[] mainIcons = SuiteIcons.EnsureMainIcons();
 
             int errs = 0;
             dynamic grp = _cmdMgr.CreateCommandGroup2(CmdGroupId, "Design & Production", "Design & Production Engineering Suite", "", -1, true, ref errs);
@@ -146,9 +184,12 @@ namespace SolidWorksProductionSuite
             try
             {
                 grp.IconList = iconStrips;
-                grp.MainIconList = new[] { mainIcon, mainIcon, mainIcon, mainIcon, mainIcon };
+                grp.MainIconList = mainIcons;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                SuiteLogger.Warn("CommandGroup icon assignment warning: " + ex.Message);
+            }
 
             var items = new[]
             {
@@ -198,7 +239,7 @@ namespace SolidWorksProductionSuite
                     for (int i = 0; i < items.Length; i++)
                     {
                         ids[i] = (int)grp.CommandID[cmdIds[i]];
-                        styles[i] = SwConst.swCommandTabButton_TextBelow;
+                        styles[i] = SwConst.swCommandTabButton_TextBelow | SwConst.swCommandTabButton_NoFlyout;
                     }
                     box.AddCommands(ids, styles);
                 }
@@ -210,11 +251,19 @@ namespace SolidWorksProductionSuite
         {
             try
             {
-                string icon = SuiteIcons.EnsureMainIcon(20);
-                _taskPaneView = _swApp.CreateTaskpaneView2(icon, "Design & Production Suite");
+                string[] mainIcons = SuiteIcons.EnsureMainIcons();
+                try
+                {
+                    _taskPaneView = _swApp.CreateTaskpaneView3(mainIcons, "Design & Production Suite");
+                }
+                catch
+                {
+                    string icon = SuiteIcons.EnsureMainIcon(20);
+                    _taskPaneView = _swApp.CreateTaskpaneView2(icon, "Design & Production Suite");
+                }
                 if (_taskPaneView == null) return;
-                var ctrl = new SwTaskPaneControl(this);
-                _taskPaneView.DisplayWindowFromHandlex64(ctrl.Handle.ToInt64());
+                _taskPaneControl = new SwTaskPaneControl(this);
+                _taskPaneView.DisplayWindowFromHandlex64(_taskPaneControl.Handle.ToInt64());
             }
             catch (Exception ex)
             {

@@ -8,11 +8,13 @@ using System.IO;
 namespace SolidWorksProductionSuite.Core
 {
     /// <summary>
-    /// Generates crisp SOLIDWORKS CommandManager icon strips (20/32/40/64/96 px) and Task Pane icon
+    /// Generates crisp SOLIDWORKS CommandManager icon strips (20/32/40/64/96/128 px) and Task Pane icons
     /// with Barlow typography and clean CAD badge styling.
     /// </summary>
     public static class SuiteIcons
     {
+        public static readonly int[] SwIconSizes = { 20, 32, 40, 64, 96, 128 };
+
         private static readonly string[] Badges =
         {
             "DXF", "ETC", "BND", "DFM", "PEM", "DWG", "PRP",
@@ -42,13 +44,22 @@ namespace SolidWorksProductionSuite.Core
         {
             string dir = Path.Combine(SuiteSettings.AppDataDirectory, "icons");
             Directory.CreateDirectory(dir);
-            int[] sizes = { 20, 32, 40, 64, 96 };
-            string[] paths = new string[sizes.Length];
-            for (int i = 0; i < sizes.Length; i++)
+            string[] paths = new string[SwIconSizes.Length];
+            for (int i = 0; i < SwIconSizes.Length; i++)
             {
-                string p = Path.Combine(dir, $"sw_suite_strip_{sizes[i]}.bmp");
-                GenerateStrip(p, sizes[i]);
+                string p = Path.Combine(dir, $"sw_suite_strip_{SwIconSizes[i]}.bmp");
+                GenerateStrip(p, SwIconSizes[i]);
                 paths[i] = p;
+            }
+            return paths;
+        }
+
+        public static string[] EnsureMainIcons()
+        {
+            string[] paths = new string[SwIconSizes.Length];
+            for (int i = 0; i < SwIconSizes.Length; i++)
+            {
+                paths[i] = EnsureMainIcon(SwIconSizes[i]);
             }
             return paths;
         }

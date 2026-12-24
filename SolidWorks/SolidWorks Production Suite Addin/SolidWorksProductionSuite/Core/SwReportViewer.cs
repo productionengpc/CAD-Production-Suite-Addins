@@ -49,7 +49,7 @@ namespace SolidWorksProductionSuite.Core
         {
             try
             {
-                if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+                if (!string.IsNullOrWhiteSpace(path) && (File.Exists(path) || Directory.Exists(path)))
                     Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
             }
             catch { }
