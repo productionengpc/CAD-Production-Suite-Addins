@@ -60,21 +60,22 @@ namespace SolidWorksProductionSuite.Modules
 
         public static bool ExportFlatPatternDxf(object swAppObj, SwComponentRecord rec, string outDxfPath, SuiteSettings settings, out string error)
         {
-            dynamic swApp = swAppObj;
             error = null;
-            if (swApp == null || string.IsNullOrWhiteSpace(rec.FilePath) || !File.Exists(rec.FilePath))
+            if (swAppObj == null || string.IsNullOrWhiteSpace(rec.FilePath) || !File.Exists(rec.FilePath))
             {
                 error = "Part file path is missing or unsaved.";
                 return false;
             }
             try
             {
-                int errs = 0, warns = 0;
-                dynamic doc = swApp.GetOpenDocumentByName(rec.FilePath);
+                int errs = 0;
+                object doc = SwCom.Call(swAppObj, "GetOpenDocumentByName", rec.FilePath);
                 bool openedHere = false;
                 if (doc == null)
                 {
-                    doc = swApp.OpenDoc6(rec.FilePath, SwConst.swDocPART, 1, rec.Configuration ?? "", ref errs, ref warns);
+                    object[] openArgs = { rec.FilePath, SwConst.swDocPART, 1, rec.Configuration ?? "", 0, 0 };
+                    doc = SwCom.CallRef(swAppObj, "OpenDoc6", openArgs, 4, 5);
+                    errs = Convert.ToInt32(openArgs[4]);
                     openedHere = doc != null;
                 }
                 if (doc == null)
@@ -86,7 +87,9 @@ namespace SolidWorksProductionSuite.Modules
                 string dir = Path.GetDirectoryName(outDxfPath);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
-                bool ok = (bool)doc.ExportToDWG2(
+                bool ok = Convert.ToBoolean(SwCom.Call(
+                    doc,
+                    "ExportToDWG2",
                     outDxfPath,
                     rec.FilePath,
                     1, // swExportToDWG_ExportSheetMetal
@@ -95,11 +98,11 @@ namespace SolidWorksProductionSuite.Modules
                     false,
                     false,
                     SwConst.swExportFlatPattern_GeometryAndBends,
-                    null);
+                    null));
 
                 if (openedHere)
                 {
-                    try { swApp.CloseDoc(rec.FilePath); } catch { }
+                    try { SwCom.Call(swAppObj, "CloseDoc", rec.FilePath); } catch { }
                 }
 
                 if (!ok || !File.Exists(outDxfPath))

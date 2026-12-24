@@ -6,12 +6,7 @@ echo ===========================================================================
 echo.
 
 net session >nul 2>&1
-if %errorlevel% neq 0 (
-    echo [ERROR] Please right-click Install_SolidWorks.bat and choose "Run as administrator".
-    echo         (SOLIDWORKS COM Add-In registration writes to HKLM\SOFTWARE\SolidWorks\AddIns)
-    pause
-    exit /b 1
-)
+if %errorlevel% neq 0 goto :not_admin
 
 set "SRC=%~dp0AddinFiles\SolidWorksProductionSuite.dll"
 set "DST_DIR=%ProgramFiles%\SolidWorksProductionSuite"
@@ -38,6 +33,9 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
+rem Remove Mark-of-the-Web block flag if extracted from a downloaded GitHub ZIP
+powershell -NoProfile -Command "Unblock-File -Path '%DST%'" >nul 2>&1
+
 echo Registering 64-bit COM Add-In with SOLIDWORKS...
 "%REGASM%" /codebase "%DST%"
 if %errorlevel% neq 0 (
@@ -51,3 +49,11 @@ echo [SUCCESS] SOLIDWORKS Design ^& Production Suite installed and registered!
 echo           Open SOLIDWORKS -^> Tools -^> Add-Ins -^> Design ^& Production Suite.
 echo.
 pause
+exit /b 0
+
+:not_admin
+echo [ERROR] Please right-click Install_SolidWorks.bat and choose "Run as administrator".
+echo         SOLIDWORKS COM Add-In registration writes to HKLM\SOFTWARE\SolidWorks\AddIns.
+echo.
+pause
+exit /b 1

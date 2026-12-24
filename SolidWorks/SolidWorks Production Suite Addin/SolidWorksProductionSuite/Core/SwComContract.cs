@@ -1,8 +1,85 @@
 using System;
+using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace SolidWorksProductionSuite.Core
 {
+    /// <summary>
+    /// Direct IDispatch late-binding helper using Type.InvokeMember (GetIDsOfNames + Invoke).
+    /// Avoids C# dynamic / System.Dynamic.ComBinder, which calls IDispatch::GetTypeInfo() and
+    /// fails on SOLIDWORKS MFC COM objects with 0x8002802B (TYPE_E_ELEMENTNOTFOUND).
+    /// </summary>
+    public static class SwCom
+    {
+        public static object Call(object target, string name, params object[] args)
+        {
+            if (target == null) return null;
+            return target.GetType().InvokeMember(
+                name,
+                BindingFlags.InvokeMethod | BindingFlags.OptionalParamBinding,
+                null,
+                target,
+                args != null && args.Length > 0 ? args : null);
+        }
+
+        public static object CallRef(object target, string name, object[] args, params int[] byRefIndices)
+        {
+            if (target == null) return null;
+            ParameterModifier[] mods = null;
+            if (args != null && args.Length > 0 && byRefIndices != null && byRefIndices.Length > 0)
+            {
+                var pm = new ParameterModifier(args.Length);
+                foreach (int idx in byRefIndices)
+                {
+                    if (idx >= 0 && idx < args.Length) pm[idx] = true;
+                }
+                mods = new[] { pm };
+            }
+            return target.GetType().InvokeMember(
+                name,
+                BindingFlags.InvokeMethod | BindingFlags.OptionalParamBinding,
+                null,
+                target,
+                args,
+                mods,
+                null,
+                null);
+        }
+
+        public static object Get(object target, string name)
+        {
+            if (target == null) return null;
+            return target.GetType().InvokeMember(
+                name,
+                BindingFlags.GetProperty | BindingFlags.InvokeMethod,
+                null,
+                target,
+                null);
+        }
+
+        public static object GetIndexed(object target, string name, params object[] indexArgs)
+        {
+            if (target == null) return null;
+            return target.GetType().InvokeMember(
+                name,
+                BindingFlags.GetProperty,
+                null,
+                target,
+                indexArgs);
+        }
+
+        public static void Set(object target, string name, object value)
+        {
+            if (target == null) return;
+            target.GetType().InvokeMember(
+                name,
+                BindingFlags.SetProperty,
+                null,
+                target,
+                new[] { value });
+        }
+    }
+
     /// <summary>
     /// Official SOLIDWORKS published add-in COM interface (IID from swpublished.tlb).
     /// Defining this exact COM contract directly makes the add-in 100% version-independent

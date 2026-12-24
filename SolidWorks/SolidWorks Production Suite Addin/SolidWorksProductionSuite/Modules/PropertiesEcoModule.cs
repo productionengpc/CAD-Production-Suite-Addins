@@ -45,15 +45,14 @@ namespace SolidWorksProductionSuite.Modules
     {
         public static int WritePropertiesBackToSolidWorks(object swAppObj, List<SwComponentRecord> records)
         {
-            dynamic swApp = swAppObj;
-            if (swApp == null) return 0;
+            if (swAppObj == null) return 0;
             int updated = 0;
             foreach (var rec in records)
             {
                 if (string.IsNullOrWhiteSpace(rec.FilePath)) continue;
                 try
                 {
-                    dynamic doc = swApp.GetOpenDocumentByName(rec.FilePath);
+                    object doc = SwCom.Call(swAppObj, "GetOpenDocumentByName", rec.FilePath);
                     if (doc == null) continue;
                     SolidWorksScanner.WriteProp(doc, rec.Configuration, "PartNo", rec.PartNumber);
                     SolidWorksScanner.WriteProp(doc, rec.Configuration, "Description", rec.Description);
