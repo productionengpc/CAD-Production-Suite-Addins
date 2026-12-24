@@ -25,6 +25,7 @@ namespace SolidWorksProductionSuite.Modules
         public string ManifestHtmlPath { get; set; } = "";
         public int Components { get; set; }
         public int DxfsExported { get; set; }
+        public int StepsExported { get; set; }
         public int SheetsNeeded { get; set; }
         public int StockBarsNeeded { get; set; }
         public int DfmErrors { get; set; }
@@ -170,9 +171,11 @@ namespace SolidWorksProductionSuite.Modules
             string qcDir = Path.Combine(relDir, "03_DFM_PEM_Quality");
             string bomDir = Path.Combine(relDir, "04_BOM_Nesting_Kitting");
             string shopDir = Path.Combine(relDir, "05_Shop_Travelers_Packing");
-            foreach (string d in new[] { relDir, dxfDir, bendDir, qcDir, bomDir, shopDir }) Directory.CreateDirectory(d);
+            string stepDir = Path.Combine(relDir, "06_CNC_Tube_STEPs");
+            foreach (string d in new[] { relDir, dxfDir, bendDir, qcDir, bomDir, shopDir, stepDir }) Directory.CreateDirectory(d);
 
             int dxfs = swAppObj != null ? DxfEtchModule.BatchExportSheetMetalDxfs(swAppObj, records, dxfDir, settings, out _) : 0;
+            int steps = swAppObj != null ? StepAndDrawingModule.ExportBatchSteps(swAppObj, records, stepDir, batchQty, out _) : 0;
             BendSetupModule.ExportBendSetupSheets(docName, records, Path.Combine(bendDir, $"{docName}_Bend_Setup.html"), Path.Combine(bendDir, $"{docName}_Bend_Setup.xlsx"));
 
             var dfm = DfmPemDrawingModule.RunDfmAudit(records, settings);
@@ -196,15 +199,17 @@ namespace SolidWorksProductionSuite.Modules
             string body = $"<div class='kpi-grid'>" +
                           $"<div class='kpi'><div class='v'>{records.Count}</div><div class='l'>Components</div></div>" +
                           $"<div class='kpi'><div class='v'>{dxfs}</div><div class='l'>Laser DXFs</div></div>" +
+                          $"<div class='kpi'><div class='v'>{steps}</div><div class='l'>CNC/Tube STEPs</div></div>" +
                           $"<div class='kpi'><div class='v'>{nest.TotalSheets}</div><div class='l'>Stock Sheets</div></div>" +
                           $"<div class='kpi'><div class='v'>{kit.Item1}</div><div class='l'>6m Stock Bars</div></div>" +
                           $"<div class='kpi'><div class='v {(errs > 0 ? "err" : "ok")}'>{errs} Err / {warns} Warn</div><div class='l'>DFM Status</div></div>" +
                           $"<div class='kpi'><div class='v'>{settings.CurrencySymbol}{bom.GrandTotalCost:N2}</div><div class='l'>Est. Fab Cost</div></div></div>" +
-                          "<ul><li><b>01_Laser_DXFs:</b> Material/thickness-grouped laser DXFs with ETCH_MARK layer</li>" +
+                          "<ul><li><b>01_Laser_DXFs:</b> Thickness/material-grouped laser DXFs with bend-line V-notches &amp; ETCH_MARK layer</li>" +
                           "<li><b>02_Bend_Setup:</b> Press-brake sequence, V-die &amp; tonnage setup sheets</li>" +
                           "<li><b>03_DFM_PEM_Quality:</b> DFM &amp; PEM/ISO Hole audit reports (.html + .xlsx)</li>" +
                           "<li><b>04_BOM_Nesting_Kitting:</b> Production BOM, 2D Sheet Nesting, 1D Bar Saw Kit &amp; Brake Plan</li>" +
-                          "<li><b>05_Shop_Travelers_Packing:</b> Code-128 Barcode Job Travelers &amp; Packing/Lifting CG Sheet</li></ul>";
+                          "<li><b>05_Shop_Travelers_Packing:</b> Code-128 Barcode Job Travelers &amp; Packing/Lifting CG Sheet</li>" +
+                          "<li><b>06_CNC_Tube_STEPs:</b> Batch-exported STEP files for CNC Machined &amp; Tube/Structural parts</li></ul>";
             File.WriteAllText(manifest, SwReportUi.WrapBarlowHtml($"Production Release Package — {docName} ({revision})", $"Batch x{batchQty} • SOLIDWORKS Design & Production Suite (Barlow)", body));
 
             return new ReleasePackResult
@@ -213,6 +218,7 @@ namespace SolidWorksProductionSuite.Modules
                 ManifestHtmlPath = manifest,
                 Components = records.Count,
                 DxfsExported = dxfs,
+                StepsExported = steps,
                 SheetsNeeded = nest.TotalSheets,
                 StockBarsNeeded = kit.Item1,
                 DfmErrors = errs,

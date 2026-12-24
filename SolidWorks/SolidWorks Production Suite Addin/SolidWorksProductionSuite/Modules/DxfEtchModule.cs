@@ -111,7 +111,13 @@ namespace SolidWorksProductionSuite.Modules
                     return false;
                 }
 
-                StampSingleStrokeEtch(outDxfPath, $"{rec.PartNumber} {rec.Revision}", settings.EtchLayerName, settings.EtchTextHeightMm, includeUpArrow: true);
+                // Apply Bend-Line V-Notches, duplicate cleanup, bend-line toggle, and horizontal orientation
+                DxfVNotchProcessor.ProcessDxfFile(outDxfPath, rec.ThicknessMm, settings);
+
+                if (settings.EnableAutoDxfEtch)
+                {
+                    StampSingleStrokeEtch(outDxfPath, $"{rec.PartNumber} {rec.Revision}", settings.EtchLayerName, settings.EtchTextHeightMm, includeUpArrow: true);
+                }
                 return true;
             }
             catch (Exception ex)
@@ -121,17 +127,33 @@ namespace SolidWorksProductionSuite.Modules
             }
         }
 
+        public static string BuildDxfFileName(SwComponentRecord rec, SuiteSettings settings)
+        {
+            string thk = SuiteHelper.FormatThicknessTag(rec.ThicknessMm);
+            string qtyPart = settings.AppendQuantityToFilename ? $"_QTY{rec.Quantity}" : "";
+            string core = settings.ThicknessAsPrefix
+                ? $"{thk}_{rec.PartNumber}{qtyPart}_{rec.Revision}"
+                : $"{rec.PartNumber}_{thk}{qtyPart}_{rec.Revision}";
+            return SuiteHelper.SanitizeFileName(core) + ".dxf";
+        }
+
         public static int BatchExportSheetMetalDxfs(object swAppObj, List<SwComponentRecord> records, string rootDir, SuiteSettings settings, out List<string> warnings)
         {
             warnings = new List<string>();
             int exported = 0;
             foreach (var rec in records.Where(r => r.Category == PartCategory.SheetMetal))
             {
-                string matFolder = SuiteHelper.SanitizeFileName($"{rec.Material}_{rec.ThicknessMm:0.#}mm");
-                string subDir = Path.Combine(rootDir, matFolder);
+                string subDir = rootDir;
+                string thk = SuiteHelper.FormatThicknessTag(rec.ThicknessMm);
+                if (settings.SortIntoMaterialSubfolders && settings.SortIntoThicknessSubfolders)
+                    subDir = Path.Combine(rootDir, SuiteHelper.SanitizeFileName($"{rec.Material}_{thk}"));
+                else if (settings.SortIntoThicknessSubfolders)
+                    subDir = Path.Combine(rootDir, SuiteHelper.SanitizeFileName(thk));
+                else if (settings.SortIntoMaterialSubfolders)
+                    subDir = Path.Combine(rootDir, SuiteHelper.SanitizeFileName(rec.Material));
+
                 Directory.CreateDirectory(subDir);
-                string fname = SuiteHelper.SanitizeFileName($"{rec.PartNumber}_{rec.ThicknessMm:0.#}mm_QTY{rec.Quantity}_{rec.Revision}") + ".dxf";
-                string target = Path.Combine(subDir, fname);
+                string target = Path.Combine(subDir, BuildDxfFileName(rec, settings));
 
                 if (ExportFlatPatternDxf(swAppObj, rec, target, settings, out string err))
                     exported++;

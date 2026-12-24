@@ -12,12 +12,13 @@ if SUITE_DIR not in sys.path:
 
 from core.fusion_scanner import BendInfo, HoleInfo, ScannedComponent, classify_component
 from core.icon_generator import ensure_all_icons
-from core.suite_core import SuiteSettings
+from core.suite_core import SuiteSettings, build_thickness_folder_name, format_thickness_tag
 from core.xlsx_writer import SimpleXlsxWorkbook
 from modules.bend_setup_module import export_bend_setup_sheet_html
 from modules.bom_cost_module import build_bom_report, export_bom_outputs
 from modules.dfm_pem_module import export_dfm_reports, run_dfm_audit, run_pem_hole_audit
-from modules.dxf_etch_module import apply_etch_to_dxf_content, format_etch_text
+from modules.dxf_etch_module import apply_etch_to_dxf_content, build_dxf_filename, build_dxf_subfolder, format_etch_text
+from modules.dxf_vnotch_module import process_dxf_content
 from modules.eco_module import capture_snapshot, compare_snapshots
 from modules.kitting_module import build_press_brake_plan, build_weldment_kitting
 from modules.nesting_module import export_nesting_outputs, run_2d_nesting
@@ -48,6 +49,9 @@ class FusionProductionSuiteTests(unittest.TestCase):
             ensure_all_icons(d)
             self.assertTrue(os.path.exists(os.path.join(d, "release", "32x32.png")))
             self.assertTrue(os.path.exists(os.path.join(d, "gestures", "16x16.png")))
+            self.assertTrue(os.path.exists(os.path.join(d, "group_thk", "32x32.png")))
+            self.assertTrue(os.path.exists(os.path.join(d, "step", "32x32.png")))
+            self.assertTrue(os.path.exists(os.path.join(d, "settings", "32x32.png")))
 
     def test_classifier(self):
         self.assertEqual(classify_component(True, "Bracket"), "SheetMetal")
@@ -145,6 +149,43 @@ class FusionProductionSuiteTests(unittest.TestCase):
         self.assertEqual(prof["gestures"]["Sketch"][0]["label"], "Circle")
         self.assertEqual(prof["gestures"]["Design"][0]["label"], "Flange")
         self.assertEqual(prof["gestures"]["Assembly"][3]["label"], "Mate/Joint")
+
+    def test_vnotch_and_thickness_grouping_parity(self):
+        self.assertEqual(format_thickness_tag(2.0), "2mm")
+        self.assertEqual(format_thickness_tag(1.5), "1.5mm")
+        self.assertEqual(build_thickness_folder_name(2.0), "2mm Bracket")
+
+        dxf = "\r\n".join([
+            "0","SECTION","2","HEADER","9","$HANDSEED","5","600","0","ENDSEC",
+            "0","SECTION","2","ENTITIES",
+            "0","LINE","5","501","8","0","10","0","20","0","30","0","11","100","21","0","31","0",
+            "0","LINE","5","502","8","0","10","100","20","0","30","0","11","100","21","240","31","0",
+            "0","LINE","5","503","8","0","10","100","20","240","30","0","11","0","21","240","31","0",
+            "0","LINE","5","504","8","0","10","0","20","240","30","0","11","0","21","0","31","0",
+            "0","LINE","5","505","8","0","10","0","20","0","30","0","11","100","21","0","31","0",
+            "0","LINE","5","506","8","BEND_LINES","62","3","10","0","20","120","30","0","11","100","21","120","31","0",
+            "0","ENDSEC","0","EOF",
+        ])
+
+        for shape in ("Triangle", "Circle", "U-Slot", "Rectangle"):
+            st = SuiteSettings(
+                enable_notches=True,
+                notch_shape=shape,
+                auto_notch_size_by_thickness=True,
+                include_bend_lines=False,
+                orient_longest_side_horizontal=True,
+                remove_duplicate_edges=True,
+            )
+            out_dxf, stats = process_dxf_content(dxf, 2.0, st)
+            self.assertEqual(stats["notches_inserted"], 2, f"Expected 2 notches for {shape}")
+            self.assertEqual(stats["duplicates_removed"], 1)
+            self.assertTrue(stats["rotated_horizontal"])
+            self.assertNotIn("BEND_LINES", out_dxf)
+
+        sc = ScannedComponent("1", "BracketA", "P-1", category="SheetMetal", material="Mild Steel", thickness_mm=2.0, quantity=4)
+        st2 = SuiteSettings(thickness_as_prefix=True, append_quantity_to_filename=True, sort_into_thickness_subfolders=True, sort_into_material_subfolders=False)
+        self.assertEqual(build_dxf_filename(sc, st2, "REV A", 4), "2mm_BracketA_Qty4_REV A.dxf")
+        self.assertEqual(build_dxf_subfolder(sc, st2), "2mm")
 
 
 if __name__ == "__main__":

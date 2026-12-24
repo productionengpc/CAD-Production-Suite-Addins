@@ -142,5 +142,14 @@ namespace SolidWorksProductionSuite.Core
         public const int swMbInformation = 2;
         public const int swMbStop = 4;
         public const int swMbOk = 2;
+
+        // swFeatureTreeFolderType_e
+        public const int swFeatureTreeFolder_EmptyBefore = 1;
+        public const int swFeatureTreeFolder_Containing = 2;
+
+        // swUserPreferenceStringValue_e / swDwgPaperSizes_e
+        public const int swDefaultTemplateDrawing = 10;
+        public const int swDwgPaperA3size = 8;
+        public const int swSelectOptionDefault = 0;
     }
 }

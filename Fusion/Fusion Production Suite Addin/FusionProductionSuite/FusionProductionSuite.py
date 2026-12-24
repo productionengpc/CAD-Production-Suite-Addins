@@ -23,8 +23,9 @@ from core.icon_generator import ensure_all_icons
 from core.suite_core import SuiteSettings, log_error, log_info, sanitize_filename
 from modules.bend_setup_module import export_bend_setup_sheet_html
 from modules.bom_cost_module import build_bom_report, export_bom_outputs
+from modules.browser_organizer_module import group_sheet_metal_by_thickness
 from modules.dfm_pem_module import export_dfm_reports, run_dfm_audit, run_pem_hole_audit
-from modules.dxf_etch_module import apply_etch_to_file, export_fusion_flat_dxf
+from modules.dxf_etch_module import apply_etch_to_file, build_dxf_filename, build_dxf_subfolder, export_fusion_flat_dxf
 from modules.eco_module import capture_snapshot, export_eco_diff_and_delta_dxfs, load_snapshot, save_snapshot
 from modules.kitting_module import build_press_brake_plan, build_weldment_kitting
 from modules.nesting_module import export_nesting_outputs, run_2d_nesting
@@ -136,14 +137,112 @@ class _GestureCustomEventHandler(adsk.core.CustomEventHandler):
 #  COMMAND IMPLEMENTATIONS
 # =========================================================================
 
-def _cmd_batch_export_dxf() -> None:
+class _DxfOptionsExecuteHandler(adsk.core.CommandEventHandler):
+    def notify(self, args):
+        try:
+            inputs = args.command.commandInputs
+            settings = SuiteSettings.load()
+            settings.enable_notches = inputs.itemById("chk_notches").value
+            shape_dd = inputs.itemById("dd_shape")
+            if shape_dd and shape_dd.selectedItem:
+                settings.notch_shape = shape_dd.selectedItem.name
+            settings.auto_notch_size_by_thickness = inputs.itemById("chk_auto_size").value
+            settings.notch_width_mm = max(0.4, float(inputs.itemById("val_w").value) * 10.0)
+            settings.notch_depth_mm = max(0.4, float(inputs.itemById("val_d").value) * 10.0)
+            settings.include_bend_lines = inputs.itemById("chk_bends").value
+            settings.orient_longest_side_horizontal = inputs.itemById("chk_horiz").value
+            settings.enable_auto_dxf_etch = inputs.itemById("chk_etch").value
+            settings.sort_into_thickness_subfolders = inputs.itemById("chk_thk_dir").value
+            settings.sort_into_material_subfolders = inputs.itemById("chk_mat_dir").value
+            settings.thickness_as_prefix = inputs.itemById("chk_prefix").value
+            settings.append_quantity_to_filename = inputs.itemById("chk_qty").value
+            settings.save()
+
+            _run_batch_export_dxf_with_settings(settings)
+        except Exception:
+            err = traceback.format_exc()
+            log_error(err)
+            if _ui:
+                _ui.messageBox(f"Batch DXF Export failed:\n\n{err}", "Batch Export DXF - Error")
+
+
+class _DxfOptionsCreatedHandler(adsk.core.CommandCreatedEventHandler):
+    def notify(self, args):
+        try:
+            cmd = args.command
+            inputs = cmd.commandInputs
+            s = SuiteSettings.load()
+
+            inputs.addBoolValueInput("chk_notches", "Enable Bend-Line V-Notches", True, "", s.enable_notches)
+            dd = inputs.addDropDownCommandInput("dd_shape", "Notch Shape", adsk.core.DropDownStyles.TextListDropDownStyle)
+            for sh in ("Triangle", "Circle", "U-Slot", "Rectangle"):
+                dd.listItems.add(sh, sh.lower() == (s.notch_shape or "Triangle").lower())
+            inputs.addBoolValueInput("chk_auto_size", "Auto-Size Notch by Thickness", True, "", s.auto_notch_size_by_thickness)
+            inputs.addValueInput("val_w", "Manual Notch Width", "mm", adsk.core.ValueInput.createByReal(s.notch_width_mm / 10.0))
+            inputs.addValueInput("val_d", "Manual Notch Depth", "mm", adsk.core.ValueInput.createByReal(s.notch_depth_mm / 10.0))
+            inputs.addBoolValueInput("chk_bends", "Keep Bend Lines in DXF", True, "", s.include_bend_lines)
+            inputs.addBoolValueInput("chk_horiz", "Orient Longest Side Horizontal", True, "", s.orient_longest_side_horizontal)
+            inputs.addBoolValueInput("chk_etch", f"Stamp {s.etch_layer_name} + UP Arrow", True, "", s.enable_auto_dxf_etch)
+            inputs.addBoolValueInput("chk_thk_dir", "Sort into Thickness Subfolders", True, "", s.sort_into_thickness_subfolders)
+            inputs.addBoolValueInput("chk_mat_dir", "Include Material in Subfolder", True, "", s.sort_into_material_subfolders)
+            inputs.addBoolValueInput("chk_prefix", "Thickness as Filename Prefix", True, "", s.thickness_as_prefix)
+            inputs.addBoolValueInput("chk_qty", "Append Quantity (_Qty#) to Filename", True, "", s.append_quantity_to_filename)
+
+            eh = _DxfOptionsExecuteHandler()
+            cmd.execute.add(eh)
+            _handlers.append(eh)
+        except Exception:
+            log_error(traceback.format_exc())
+
+
+class _SettingsExecuteHandler(adsk.core.CommandEventHandler):
+    def notify(self, args):
+        try:
+            inputs = args.command.commandInputs
+            s = SuiteSettings.load()
+            s.default_revision = inputs.itemById("set_rev").value.strip() or "REV A"
+            s.currency = inputs.itemById("set_cur").value.strip() or "$"
+            s.sheet_width_mm = max(100.0, float(inputs.itemById("set_sw").value) * 10.0)
+            s.sheet_height_mm = max(100.0, float(inputs.itemById("set_sh").value) * 10.0)
+            s.bar_length_mm = max(100.0, float(inputs.itemById("set_bar").value) * 10.0)
+            s.etch_layer_name = inputs.itemById("set_etch").value.strip() or "ETCH_MARK"
+            s.enable_notches = inputs.itemById("set_notch").value
+            s.auto_notch_size_by_thickness = inputs.itemById("set_autonotch").value
+            s.save()
+            if _ui:
+                _ui.messageBox("Fusion Production Suite settings saved.", "Suite Settings")
+        except Exception:
+            log_error(traceback.format_exc())
+
+
+class _SettingsCreatedHandler(adsk.core.CommandCreatedEventHandler):
+    def notify(self, args):
+        try:
+            cmd = args.command
+            inputs = cmd.commandInputs
+            s = SuiteSettings.load()
+            inputs.addStringValueInput("set_rev", "Default Revision Tag", s.default_revision)
+            inputs.addStringValueInput("set_cur", "Currency Symbol", s.currency)
+            inputs.addValueInput("set_sw", "Stock Sheet Length", "mm", adsk.core.ValueInput.createByReal(s.sheet_width_mm / 10.0))
+            inputs.addValueInput("set_sh", "Stock Sheet Width", "mm", adsk.core.ValueInput.createByReal(s.sheet_height_mm / 10.0))
+            inputs.addValueInput("set_bar", "Stock Bar Length", "mm", adsk.core.ValueInput.createByReal(s.bar_length_mm / 10.0))
+            inputs.addStringValueInput("set_etch", "Laser Etch Layer", s.etch_layer_name)
+            inputs.addBoolValueInput("set_notch", "Enable Bend-Line V-Notches", True, "", s.enable_notches)
+            inputs.addBoolValueInput("set_autonotch", "Auto-Size V-Notches by Thickness", True, "", s.auto_notch_size_by_thickness)
+            eh = _SettingsExecuteHandler()
+            cmd.execute.add(eh)
+            _handlers.append(eh)
+        except Exception:
+            log_error(traceback.format_exc())
+
+
+def _run_batch_export_dxf_with_settings(settings: SuiteSettings) -> None:
     design, doc_name = _get_active_design()
     if not design:
         return
     folder = _pick_folder("Select Output Folder for Laser-Ready Sheet Metal DXFs")
     if not folder:
         return
-    settings = SuiteSettings.load()
     comps = scan_fusion_design(design, ensure_flat_patterns=True)
     sm_parts = [c for c in comps if c.category == "SheetMetal"]
     if not sm_parts:
@@ -151,13 +250,64 @@ def _cmd_batch_export_dxf() -> None:
         return
     ok_cnt = 0
     for c in sm_parts:
-        sub = f"{sanitize_filename(c.material)}_{c.thickness_mm:.2f}mm"
-        out = os.path.join(folder, sub, f"{sanitize_filename(c.part_name)}_{c.thickness_mm:.2f}mm_Qty{c.quantity}.dxf")
+        sub = build_dxf_subfolder(c, settings)
+        fname = build_dxf_filename(c, settings, settings.default_revision, c.quantity)
+        out = os.path.join(folder, sub, fname) if sub else os.path.join(folder, fname)
         ok, _ = export_fusion_flat_dxf(design, c, out, settings, settings.default_revision, c.quantity)
         if ok:
             ok_cnt += 1
-    _ui.messageBox(f"Exported {ok_cnt} / {len(sm_parts)} laser-ready DXF(s) (with ETCH_MARK layer) to:\n{folder}", "Batch Export DXF")
+    notch_lbl = f"V-Notches: {settings.notch_shape}" if settings.enable_notches else "V-Notches: OFF"
+    _ui.messageBox(
+        f"Exported {ok_cnt} / {len(sm_parts)} laser-ready DXF(s).\n{notch_lbl} | Etch: {settings.etch_layer_name if settings.enable_auto_dxf_etch else 'OFF'}\nFolder: {folder}",
+        "Batch Export DXF + V-Notch",
+    )
     _open_in_os(folder)
+
+
+def _cmd_group_by_thickness() -> None:
+    design, _ = _get_active_design()
+    if not design:
+        return
+    res = group_sheet_metal_by_thickness(design)
+    lines = [res["message"]]
+    if res["groups"]:
+        lines.append("")
+        lines.append("Selection Sets created:")
+        for name, _, cnt in res["groups"]:
+            lines.append(f"  • {name} ({cnt} part(s))")
+    _ui.messageBox("\n".join(lines), "Group by Thickness")
+
+
+def _cmd_batch_export_step() -> None:
+    design, _ = _get_active_design()
+    if not design:
+        return
+    folder = _pick_folder("Select Output Folder for CNC & Tube/Structural STEP Files")
+    if not folder:
+        return
+    comps = scan_fusion_design(design, ensure_flat_patterns=False)
+    targets = [c for c in comps if c.category in ("TubeOrFrame", "MachinedOrSolid") and c.fusion_component is not None]
+    if not targets:
+        _ui.messageBox("No CNC / Machined or Tube/Frame components found in the active Fusion design.", "Batch Export STEP")
+        return
+    exp_mgr = design.exportManager
+    ok_cnt = 0
+    for c in targets:
+        sub = "TubeLaser" if c.category == "TubeOrFrame" else "CNC_Machined"
+        out_path = os.path.join(folder, sub, f"{sanitize_filename(c.part_name)}_Qty{c.quantity}.step")
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        try:
+            opts = exp_mgr.createSTEPExportOptions(out_path, c.fusion_component)
+            if exp_mgr.execute(opts):
+                ok_cnt += 1
+        except Exception as ex:
+            log_error(f"STEP export failed for {c.part_name}: {ex}")
+    _ui.messageBox(f"Exported {ok_cnt} / {len(targets)} STEP file(s) to:\n{folder}", "Batch Export STEP")
+    _open_in_os(folder)
+
+
+def _cmd_batch_export_dxf() -> None:
+    _run_batch_export_dxf_with_settings(SuiteSettings.load())
 
 
 def _cmd_laser_etch_folder() -> None:
@@ -462,6 +612,19 @@ def _cmd_gesture_settings() -> None:
 #  ADD-IN LIFECYCLE (run / stop)
 # =========================================================================
 
+def _register_custom_dialog_btn(panel: adsk.core.ToolbarPanel, cmd_id: str, label: str, tooltip: str, icon_name: str, created_handler) -> None:
+    res_dir = os.path.join(ADDIN_DIR, "resources", icon_name)
+    cmd_def = _ui.commandDefinitions.itemById(cmd_id)
+    if cmd_def:
+        cmd_def.deleteMe()
+    cmd_def = _ui.commandDefinitions.addButtonDefinition(cmd_id, label, tooltip, res_dir)
+    cmd_def.commandCreated.add(created_handler)
+    _handlers.append(created_handler)
+    _created_cmd_ids.append(cmd_id)
+    ctrl = panel.controls.addCommand(cmd_def)
+    ctrl.isPromoted = True
+
+
 def _register_btn(panel: adsk.core.ToolbarPanel, cmd_id: str, label: str, tooltip: str, icon_name: str, fn) -> None:
     res_dir = os.path.join(ADDIN_DIR, "resources", icon_name)
     cmd_def = _ui.commandDefinitions.itemById(cmd_id)
@@ -500,8 +663,9 @@ def run(context):
             return p
 
         p_sm = make_panel("FPS_Panel_SheetMetal", "Sheet Metal & Laser")
-        _register_btn(p_sm, "FPS_BatchDxf", "Batch Export DXF", "Batch export Sheet Metal flat patterns to laser-ready DXFs with ETCH_MARK layer.", "batch_dxf", _cmd_batch_export_dxf)
+        _register_custom_dialog_btn(p_sm, "FPS_BatchDxf", "Export DXF + V-Notch", "Export Sheet Metal flat patterns to laser-ready DXFs with bend-line V-notches, orientation & ETCH_MARK.", "batch_dxf", _DxfOptionsCreatedHandler())
         _register_btn(p_sm, "FPS_EtchDxf", "Laser Etch DXFs", "Stamp a folder of existing DXFs with single-line stroke Part IDs & UP arrow.", "etch", _cmd_laser_etch_folder)
+        _register_btn(p_sm, "FPS_GroupThk", "Group by Thickness", "Organize Sheet Metal occurrences into '<thickness> Bracket' Browser Selection Sets without breaking joints.", "group_thk", _cmd_group_by_thickness)
         _register_btn(p_sm, "FPS_BendSetup", "Bend Setup Sheets", "Generate press-brake V-die, tonnage & bend sequence setup sheets.", "bend", _cmd_bend_setup_sheet)
 
         p_qc = make_panel("FPS_Panel_Quality", "Quality & DFM")
@@ -516,6 +680,7 @@ def run(context):
         _register_btn(p_bom, "FPS_ProdBom", "Production BOM & Cost", "Generate fabrication BOM, material purchasing rollup, paint area & cost sheet (.xlsx/.csv/.html).", "bom", _cmd_production_bom)
         _register_btn(p_bom, "FPS_Nesting", "2D Sheet Nesting", "Fast 2D MaxRects nesting onto stock sheets with visual SVG layouts & sheet count.", "nest", _cmd_2d_nesting)
         _register_btn(p_bom, "FPS_Kitting", "Weldment & Hardware Kit", "1D stock-bar saw nesting for tubes/frames + printable fastener/hardware pick-list.", "kit", _cmd_weldment_kit)
+        _register_btn(p_bom, "FPS_BatchStep", "Batch Export STEP", "Batch export CNC Machined and Tube/Structural components to .STEP files.", "step", _cmd_batch_export_step)
         _register_btn(p_bom, "FPS_BrakePlan", "Press-Brake Planner", "Assign bent parts to shop press brakes, flag over-tonnage & batch by V-die.", "brake", _cmd_brake_planner)
 
         p_rel = make_panel("FPS_Panel_Release", "Shop Floor & Release")
@@ -523,8 +688,9 @@ def run(context):
         _register_btn(p_rel, "FPS_PackingCg", "Packing & Lifting CG", "Calculate shipping crate dimensions, gross weight, CBM volume & lifting CG balance.", "packing", _cmd_packing_cg)
         _register_btn(p_rel, "FPS_ReleasePack", "One-Click Release Pack", "Generate full revision-stamped production release folder with all deliverables & manifest.", "release", _cmd_one_click_release)
 
-        p_sw = make_panel("FPS_Panel_Gestures", "Gestures & Shortcuts")
+        p_sw = make_panel("FPS_Panel_Gestures", "Gestures & Settings")
         _register_btn(p_sw, "FPS_SwGestures", "Gestures & Shortcuts", "Configure SolidWorks 4/8/12-direction Mouse Gestures, floating 'S'-Key Quick Bar, and Custom Keyboard Shortcuts for any Fusion or Suite feature.", "gestures", _cmd_gesture_settings)
+        _register_custom_dialog_btn(p_sw, "FPS_SuiteSettings", "Suite Settings", "Configure revision, currency, stock sheet/bar sizes, etch layer & default V-notch options.", "settings", _SettingsCreatedHandler())
 
         # Register CustomEvent + start SolidWorks 12-Direction Mouse Gestures service
         try:

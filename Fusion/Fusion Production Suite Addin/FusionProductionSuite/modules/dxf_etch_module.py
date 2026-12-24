@@ -3,8 +3,9 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List, Tuple
 
-from core.suite_core import SuiteSettings, sanitize_filename, log_warn
+from core.suite_core import SuiteSettings, format_thickness_tag, sanitize_filename, log_warn
 from core.fusion_scanner import ScannedComponent
+from modules.dxf_vnotch_module import process_dxf_file
 
 # Normalized single-stroke CNC/Laser font on 0..1 x 0..1 cell
 GLYPHS: Dict[str, List[Tuple[float, float, float, float]]] = {
@@ -191,6 +192,28 @@ def apply_etch_to_file(dxf_path: str, label_text: str, settings: SuiteSettings) 
     return ok, count
 
 
+def build_dxf_filename(sc: ScannedComponent, settings: SuiteSettings, revision: str = "", qty: int = 1) -> str:
+    thk = format_thickness_tag(sc.thickness_mm)
+    qty_part = f"_Qty{qty}" if settings.append_quantity_to_filename else ""
+    rev_part = f"_{sanitize_filename(revision)}" if revision else ""
+    if settings.thickness_as_prefix:
+        stem = f"{thk}_{sanitize_filename(sc.part_name)}{qty_part}{rev_part}"
+    else:
+        stem = f"{sanitize_filename(sc.part_name)}_{thk}{qty_part}{rev_part}"
+    return f"{stem}.dxf"
+
+
+def build_dxf_subfolder(sc: ScannedComponent, settings: SuiteSettings) -> str:
+    thk = format_thickness_tag(sc.thickness_mm)
+    if settings.sort_into_material_subfolders and settings.sort_into_thickness_subfolders:
+        return f"{sanitize_filename(sc.material)}_{thk}"
+    if settings.sort_into_thickness_subfolders:
+        return thk
+    if settings.sort_into_material_subfolders:
+        return sanitize_filename(sc.material)
+    return ""
+
+
 def export_fusion_flat_dxf(
     design: Any,
     sc: ScannedComponent,
@@ -199,7 +222,7 @@ def export_fusion_flat_dxf(
     revision: str = "",
     qty: int = 1,
 ) -> Tuple[bool, str]:
-    """Exports a Fusion Sheet Metal component's flat pattern to DXF and applies laser ETCH_MARK strokes."""
+    """Exports a Fusion Sheet Metal flat pattern to DXF, cuts V-notches, and stamps ETCH_MARK."""
     comp = sc.fusion_component
     if comp is None or not sc.has_flat_pattern:
         return False, "No flat pattern available."
@@ -214,13 +237,13 @@ def export_fusion_flat_dxf(
         export_mgr = design.exportManager
         opts = export_mgr.createDXFFlatPatternExportOptions(output_dxf_path, fp)
         opts.isSplineConvertedToPolyline = True
-        opts.isCenterLinesProject = False
+        # Project bend centerlines when cutting V-notches or preserving bend lines
+        opts.isCenterLinesProject = bool(settings.enable_notches or settings.include_bend_lines)
         opts.isExtentLinesProject = False
         exported = bool(export_mgr.execute(opts))
     except Exception as ex:
         log_warn(f"DXFFlatPatternExportOptions failed for {sc.part_name}: {ex}")
         try:
-            # Fallback: save top face sketch as DXF
             sk = fp.sketches.add(fp.topFace)
             exported = bool(sk.saveAsDXF(output_dxf_path))
             sk.deleteMe()
@@ -229,6 +252,12 @@ def export_fusion_flat_dxf(
 
     if not exported or not os.path.exists(output_dxf_path):
         return False, "Fusion did not create DXF file."
+
+    # Apply bend-line V-notches, duplicate cleanup, bend-line toggle, and horizontal orientation
+    try:
+        process_dxf_file(output_dxf_path, sc.thickness_mm, settings)
+    except Exception as ex:
+        log_warn(f"V-Notch post-processing warning for {sc.part_name}: {ex}")
 
     if settings.enable_auto_dxf_etch:
         label = format_etch_text(settings.etch_template, sc.part_number, sc.part_name, revision or sc.revision, sc.thickness_mm, qty)

@@ -24,7 +24,7 @@ namespace SolidWorksProductionSuite
         public const string AddinGuid = "D4A9E2B7-6C1F-48A3-9E52-7F3B1A8D6405";
         private const string AddinTitle = "Design & Production Suite";
         private const string AddinDescription = "Unified SOLIDWORKS Design & Production Suite: Laser DXF + Etch Mark, Bend Setup, DFM & PEM Audit, Drawing QC, Bulk Properties, ECO Diff, Production BOM, 2D Nesting, Weldment Kit, Press-Brake Plan, Barcode Travelers, Packing CG & One-Click Release Pack.";
-        private const int CmdGroupId = 17840;
+        private const int CmdGroupId = 17841;
 
         private object _swApp;
         private object _cmdMgr;
@@ -201,21 +201,26 @@ namespace SolidWorksProductionSuite
 
             var items = new[]
             {
-                Tuple.Create("Batch Export DXF",   0, "Export laser-ready flat-pattern DXFs with ETCH_MARK", "OnBatchExportDxf",   "EnableDocOpen"),
-                Tuple.Create("Laser Etch Folder",  1, "Stamp a folder of existing DXFs with Part ID & UP",   "OnLaserEtchFolder",  "EnableAlways"),
-                Tuple.Create("Bend Setup Sheets",  2, "Generate press-brake V-die & bend sequence sheets",   "OnBendSetupSheets",  "EnableDocOpen"),
-                Tuple.Create("DFM & Design Check", 3, "Audit sheet-metal holes, flanges, blanks & dup P/N",  "OnDfmCheck",         "EnableDocOpen"),
-                Tuple.Create("PEM & ISO Holes",    4, "Validate holes against PEM & ISO tap/clearance",      "OnPemHoleCheck",     "EnableDocOpen"),
-                Tuple.Create("Drawing QC Audit",   5, "Audit active .SLDDRW title block & Barlow fonts",     "OnDrawingQcAudit",   "EnableDocOpen"),
-                Tuple.Create("Bulk Properties",    6, "Edit PartNo, Finish, Revision & Process Routes",      "OnBulkProperties",   "EnableDocOpen"),
-                Tuple.Create("ECO Revision Diff",  7, "Save revision baseline or diff Rev A vs Rev B",       "OnEcoDiff",          "EnableDocOpen"),
-                Tuple.Create("Production BOM",     8, "Generate BOM, purchasing rollup & cost sheet",        "OnProductionBom",    "EnableDocOpen"),
-                Tuple.Create("2D Sheet Nesting",   9, "2D stock-sheet nesting with visual SVG layouts",      "OnSheetNesting",     "EnableDocOpen"),
-                Tuple.Create("Weldment & Kit",    10, "1D 6000mm stock bar saw nesting & hardware picklist", "OnWeldmentKit",      "EnableDocOpen"),
-                Tuple.Create("Press-Brake Plan",  11, "Check brake tonnage/bed length & V-die batching",     "OnBrakePlanner",     "EnableDocOpen"),
-                Tuple.Create("Shop Travelers",    12, "Printable A4 Code-128 barcode job traveler cards",    "OnShopTravelers",    "EnableDocOpen"),
-                Tuple.Create("Packing & CG",      13, "Crate dimensions, CBM volume & lifting CG advisory",  "OnPackingCg",        "EnableDocOpen"),
-                Tuple.Create("Release Packager",  14, "One-click revision-stamped full release folder",      "OnReleasePack",      "EnableDocOpen")
+                Tuple.Create("Export DXF + V-Notch", 0, "Interactive Sheet-Metal DXF exporter with bend-line V-notches & ETCH_MARK", "OnBatchExportDxf",   "EnableDocOpen"),
+                Tuple.Create("Laser Etch Folder",    1, "Stamp a folder of existing DXFs with Part ID & UP arrow",                  "OnLaserEtchFolder",  "EnableAlways"),
+                Tuple.Create("Group by Thickness",   2, "Organize Assembly Sheet Metal parts into <thickness> Bracket folders",     "OnGroupByThickness", "EnableDocOpen"),
+                Tuple.Create("Bend Setup Sheets",    3, "Generate press-brake V-die & bend sequence setup sheets",                  "OnBendSetupSheets",  "EnableDocOpen"),
+                Tuple.Create("Bend Drawings & PDF",  4, "Generate .SLDDRW manufacturing drawings with flat patterns & PDFs",        "OnBendDrawings",     "EnableDocOpen"),
+                Tuple.Create("Save Drawing & PDF",   5, "Save active .SLDDRW with thickness naming and export PDF",                 "OnSaveDrawingPdf",   "EnableDocOpen"),
+                Tuple.Create("DFM & Design Check",   6, "Audit sheet-metal holes, flanges, blanks & dup P/N",                       "OnDfmCheck",         "EnableDocOpen"),
+                Tuple.Create("PEM & ISO Holes",      7, "Validate holes against PEM & ISO tap/clearance",                           "OnPemHoleCheck",     "EnableDocOpen"),
+                Tuple.Create("Drawing QC Audit",     8, "Audit active .SLDDRW title block & Barlow fonts",                          "OnDrawingQcAudit",   "EnableDocOpen"),
+                Tuple.Create("Bulk Properties",      9, "Edit PartNo, Finish, Revision & Process Routes",                           "OnBulkProperties",   "EnableDocOpen"),
+                Tuple.Create("ECO Revision Diff",   10, "Save revision baseline or diff Rev A vs Rev B",                            "OnEcoDiff",          "EnableDocOpen"),
+                Tuple.Create("Production BOM",      11, "Generate BOM, purchasing rollup & cost sheet",                             "OnProductionBom",    "EnableDocOpen"),
+                Tuple.Create("2D Sheet Nesting",    12, "2D stock-sheet nesting with visual SVG layouts",                           "OnSheetNesting",     "EnableDocOpen"),
+                Tuple.Create("Weldment & Kit",      13, "1D 6000mm stock bar saw nesting & hardware picklist",                      "OnWeldmentKit",      "EnableDocOpen"),
+                Tuple.Create("Batch Export STEP",   14, "Batch export CNC & Tube/Structural parts to .STEP files",                  "OnBatchExportStep",  "EnableDocOpen"),
+                Tuple.Create("Press-Brake Plan",    15, "Check brake tonnage/bed length & V-die batching",                          "OnBrakePlanner",     "EnableDocOpen"),
+                Tuple.Create("Shop Travelers",      16, "Printable A4 Code-128 barcode job traveler cards",                         "OnShopTravelers",    "EnableDocOpen"),
+                Tuple.Create("Packing & CG",        17, "Crate dimensions, CBM volume & lifting CG advisory",                       "OnPackingCg",        "EnableDocOpen"),
+                Tuple.Create("Release Packager",    18, "One-click revision-stamped full release folder (+ STEPs)",                 "OnReleasePack",      "EnableDocOpen"),
+                Tuple.Create("Suite Settings",      19, "Configure laser/brake rates, stock sheets, etch & V-notch defaults",       "OnSuiteSettings",    "EnableAlways")
             };
 
             int[] cmdIds = new int[items.Length];
@@ -310,15 +315,100 @@ namespace SolidWorksProductionSuite
         // =====================================================================
         public void OnBatchExportDxf()
         {
-            RunSafe("Batch Export Laser DXF", () =>
+            RunSafe("Export Laser DXF + V-Notch", () =>
             {
                 var settings = SuiteSettings.Load();
-                List<SwComponentRecord> comps = SolidWorksScanner.ScanActiveDocument((object)_swApp, settings);
-                string folder = SwReportUi.PickFolder("Select Output Folder for Laser-Ready Sheet Metal DXFs");
+                List<SwComponentRecord> comps = SolidWorksScanner.ScanActiveDocument(_swApp, settings);
+                var smParts = comps.Where(c => c.Category == PartCategory.SheetMetal).ToList();
+                if (smParts.Count == 0)
+                {
+                    MessageBox.Show("No Sheet Metal parts were found in the active SOLIDWORKS document.", "Export Laser DXF", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                using (var dlg = new DxfExportDialog(smParts, settings))
+                {
+                    if (dlg.ShowDialog() != DialogResult.OK || dlg.SelectedParts.Count == 0) return;
+                    string folder = SwReportUi.PickFolder("Select Output Folder for Laser-Ready Sheet Metal DXFs");
+                    if (folder == null) return;
+                    int cnt = DxfEtchModule.BatchExportSheetMetalDxfs(_swApp, dlg.SelectedParts, folder, dlg.ResultSettings, out List<string> warns);
+                    string notchDesc = dlg.ResultSettings.EnableNotches ? $"V-Notches: {dlg.ResultSettings.NotchShape}" : "V-Notches: OFF";
+                    MessageBox.Show($"Exported {cnt} / {dlg.SelectedParts.Count} laser-ready DXF(s).\n{notchDesc} | Etch: {(dlg.ResultSettings.EnableAutoDxfEtch ? dlg.ResultSettings.EtchLayerName : "OFF")}\nWarnings: {warns.Count}\nFolder: {folder}", "Export Laser DXF + V-Notch");
+                    SwReportUi.OpenFile(folder);
+                }
+            });
+        }
+
+        public void OnGroupByThickness()
+        {
+            RunSafe("Group Sheet Metal by Thickness", () =>
+            {
+                var res = AssemblyOrganizerModule.GroupSheetMetalByThickness(_swApp, SuiteSettings.Load());
+                string detail = res.Groups.Count > 0
+                    ? "\n\nFolders created:\n" + string.Join("\n", res.Groups.Select(g => $"  • {g.FolderName} ({g.ComponentCount} part(s))"))
+                    : "";
+                MessageBox.Show(res.Message + detail, "Group by Thickness", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            });
+        }
+
+        public void OnBendDrawings()
+        {
+            RunSafe("Generate Bend Drawings & PDFs", () =>
+            {
+                var settings = SuiteSettings.Load();
+                List<SwComponentRecord> comps = SolidWorksScanner.ScanActiveDocument(_swApp, settings);
+                int smCount = comps.Count(c => c.Category == PartCategory.SheetMetal);
+                if (smCount == 0)
+                {
+                    MessageBox.Show("No Sheet Metal parts found in the active document.", "Bend Drawings & PDF");
+                    return;
+                }
+                DialogResult pdfAns = MessageBox.Show($"Generate .SLDDRW drawings for {smCount} Sheet Metal part(s).\n\nAlso export matching .PDF files?", "Bend Drawings & PDF", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (pdfAns == DialogResult.Cancel) return;
+                string folder = SwReportUi.PickFolder("Select Output Folder for .SLDDRW Drawings & PDFs");
                 if (folder == null) return;
-                int cnt = DxfEtchModule.BatchExportSheetMetalDxfs(_swApp, comps, folder, settings, out List<string> warns);
-                MessageBox.Show($"Exported {cnt} laser-ready DXF(s) with {settings.EtchLayerName} layer.\nWarnings: {warns.Count}\nFolder: {folder}", "Batch Export DXF");
+                int cnt = StepAndDrawingModule.BatchGenerateBendDrawings(_swApp, comps, folder, settings, pdfAns == DialogResult.Yes, out List<string> warns);
+                MessageBox.Show($"Generated {cnt} / {smCount} SOLIDWORKS drawing(s).\nWarnings: {warns.Count}\nFolder: {folder}", "Bend Drawings & PDF");
                 SwReportUi.OpenFile(folder);
+            });
+        }
+
+        public void OnSaveDrawingPdf()
+        {
+            RunSafe("Save Drawing & PDF", () =>
+            {
+                string folder = SwReportUi.PickFolder("Select Output Folder to Save Active .SLDDRW & .PDF");
+                if (folder == null) return;
+                bool ok = StepAndDrawingModule.SaveActiveDrawingAndPdf(_swApp, folder, true, out string info);
+                MessageBox.Show(info, ok ? "Save Drawing & PDF — Saved" : "Save Drawing & PDF", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                if (ok) SwReportUi.OpenFile(folder);
+            });
+        }
+
+        public void OnBatchExportStep()
+        {
+            RunSafe("Batch Export STEP (CNC & Tubes)", () =>
+            {
+                var settings = SuiteSettings.Load();
+                List<SwComponentRecord> comps = SolidWorksScanner.ScanActiveDocument(_swApp, settings);
+                string folder = SwReportUi.PickFolder("Select Output Folder for CNC & Tube/Structural STEP Files");
+                if (folder == null) return;
+                int cnt = StepAndDrawingModule.ExportBatchSteps(_swApp, comps, folder, 1, out List<string> warns);
+                MessageBox.Show($"Exported {cnt} STEP file(s) (CNC_Machined / TubeLaser).\nWarnings: {warns.Count}\nFolder: {folder}", "Batch Export STEP");
+                SwReportUi.OpenFile(folder);
+            });
+        }
+
+        public void OnSuiteSettings()
+        {
+            RunSafe("Suite Settings", () =>
+            {
+                var settings = SuiteSettings.Load();
+                using (var dlg = new SuiteSettingsDialog(settings))
+                {
+                    if (dlg.ShowDialog() == DialogResult.OK)
+                        MessageBox.Show("Production Suite settings saved.", "Suite Settings");
+                }
             });
         }
 
@@ -566,7 +656,7 @@ namespace SolidWorksProductionSuite
                 if (folder == null) return;
                 List<SwComponentRecord> comps = SolidWorksScanner.ScanActiveDocument((object)_swApp, settings);
                 var res = ShopFloorReleaseModule.RunOneClickReleasePack(_swApp, doc, comps, folder, rev, batch, settings);
-                MessageBox.Show($"Release Package Complete!\nFolder: {res.ReleaseFolder}\nDXFs: {res.DxfsExported} | Sheets: {res.SheetsNeeded} | Bars: {res.StockBarsNeeded} | DFM: {res.DfmErrors} Err / {res.DfmWarnings} Warn", "Release Pack Complete");
+                MessageBox.Show($"Release Package Complete!\nFolder: {res.ReleaseFolder}\nDXFs: {res.DxfsExported} | STEPs: {res.StepsExported} | Sheets: {res.SheetsNeeded} | Bars: {res.StockBarsNeeded} | DFM: {res.DfmErrors} Err / {res.DfmWarnings} Warn", "Release Pack Complete");
                 SwReportUi.OpenFile(res.ManifestHtmlPath);
             });
         }
@@ -620,21 +710,26 @@ namespace SolidWorksProductionSuite
                 flow.Controls.Add(btn);
             };
 
-            addBtn("1. Batch Export Laser DXFs",     Color.FromArgb(2, 132, 199),  addin.OnBatchExportDxf);
-            addBtn("2. Laser Etch DXF Folder",       Color.FromArgb(14, 165, 233), addin.OnLaserEtchFolder);
-            addBtn("3. Press-Brake Bend Setup",      Color.FromArgb(234, 88, 12),  addin.OnBendSetupSheets);
-            addBtn("4. DFM & Design Check",          Color.FromArgb(220, 38, 38),  addin.OnDfmCheck);
-            addBtn("5. PEM & ISO Hole Validator",    Color.FromArgb(190, 24, 93),  addin.OnPemHoleCheck);
-            addBtn("6. Drawing QC Auditor",          Color.FromArgb(124, 58, 237), addin.OnDrawingQcAudit);
-            addBtn("7. Bulk Custom Properties",      Color.FromArgb(27, 54, 93),   addin.OnBulkProperties);
-            addBtn("8. ECO Revision Diff & Delta",   Color.FromArgb(217, 119, 6),  addin.OnEcoDiff);
-            addBtn("9. Production BOM & Costing",    Color.FromArgb(21, 128, 61),  addin.OnProductionBom);
-            addBtn("10. 2D Sheet Nesting",           Color.FromArgb(13, 148, 136), addin.OnSheetNesting);
-            addBtn("11. Weldment & Hardware Kit",    Color.FromArgb(79, 70, 229),  addin.OnWeldmentKit);
-            addBtn("12. Press-Brake Capacity Plan",  Color.FromArgb(180, 83, 9),   addin.OnBrakePlanner);
-            addBtn("13. Shop Barcode Travelers",     Color.FromArgb(30, 41, 59),   addin.OnShopTravelers);
-            addBtn("14. Packing & Lifting CG",       Color.FromArgb(101, 163, 13), addin.OnPackingCg);
-            addBtn("15. One-Click Release Pack",     Color.FromArgb(15, 118, 110), addin.OnReleasePack);
+            addBtn("1. Export DXF + V-Notch",      Color.FromArgb(2, 132, 199),  addin.OnBatchExportDxf);
+            addBtn("2. Laser Etch DXF Folder",     Color.FromArgb(14, 165, 233), addin.OnLaserEtchFolder);
+            addBtn("3. Group by Thickness",        Color.FromArgb(8, 145, 178),  addin.OnGroupByThickness);
+            addBtn("4. Press-Brake Bend Setup",    Color.FromArgb(234, 88, 12),  addin.OnBendSetupSheets);
+            addBtn("5. Bend Drawings & PDF",       Color.FromArgb(194, 65, 12),  addin.OnBendDrawings);
+            addBtn("6. Save Drawing & PDF",        Color.FromArgb(185, 28, 28),  addin.OnSaveDrawingPdf);
+            addBtn("7. DFM & Design Check",        Color.FromArgb(220, 38, 38),  addin.OnDfmCheck);
+            addBtn("8. PEM & ISO Hole Validator",  Color.FromArgb(190, 24, 93),  addin.OnPemHoleCheck);
+            addBtn("9. Drawing QC Auditor",        Color.FromArgb(124, 58, 237), addin.OnDrawingQcAudit);
+            addBtn("10. Bulk Custom Properties",   Color.FromArgb(27, 54, 93),   addin.OnBulkProperties);
+            addBtn("11. ECO Revision Diff & Delta",Color.FromArgb(217, 119, 6),  addin.OnEcoDiff);
+            addBtn("12. Production BOM & Costing", Color.FromArgb(21, 128, 61),  addin.OnProductionBom);
+            addBtn("13. 2D Sheet Nesting",         Color.FromArgb(13, 148, 136), addin.OnSheetNesting);
+            addBtn("14. Weldment & Hardware Kit",  Color.FromArgb(79, 70, 229),  addin.OnWeldmentKit);
+            addBtn("15. Batch Export STEP",        Color.FromArgb(37, 99, 235),  addin.OnBatchExportStep);
+            addBtn("16. Press-Brake Capacity Plan",Color.FromArgb(180, 83, 9),   addin.OnBrakePlanner);
+            addBtn("17. Shop Barcode Travelers",   Color.FromArgb(30, 41, 59),   addin.OnShopTravelers);
+            addBtn("18. Packing & Lifting CG",     Color.FromArgb(101, 163, 13), addin.OnPackingCg);
+            addBtn("19. One-Click Release Pack",   Color.FromArgb(15, 118, 110), addin.OnReleasePack);
+            addBtn("20. Suite Settings",           Color.FromArgb(71, 85, 105),  addin.OnSuiteSettings);
 
             Controls.Add(flow);
             Controls.Add(hdr);

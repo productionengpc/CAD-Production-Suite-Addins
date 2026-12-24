@@ -172,4 +172,87 @@ namespace SolidWorksProductionSuite.Core
             }
         }
     }
+
+    /// <summary>
+    /// Barlow-styled Suite Settings dialog for costing rates, stock sizes, laser bed, etch &amp; V-notch defaults.
+    /// </summary>
+    public sealed class SuiteSettingsDialog : Form
+    {
+        public SuiteSettingsDialog(SuiteSettings settings)
+        {
+            Text = "Suite Settings — SOLIDWORKS Design & Production Suite";
+            Size = new Size(520, 560);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterScreen;
+            MaximizeBox = false;
+            BackColor = Color.FromArgb(248, 250, 252);
+            Font = new Font("Barlow", 9.5f);
+
+            var hdr = new Panel { Dock = DockStyle.Top, Height = 48, BackColor = Color.FromArgb(27, 54, 93), Padding = new Padding(12, 8, 12, 6) };
+            hdr.Controls.Add(new Label { Text = "Production Suite Settings (Saved to AppData)", ForeColor = Color.White, Font = new Font("Barlow", 11.5f, FontStyle.Bold), Dock = DockStyle.Fill });
+
+            var tbl = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoScroll = true, Padding = new Padding(14, 10, 14, 10) };
+            tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
+            tbl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
+
+            int row = 0;
+            Func<string, string, TextBox> addText = (lbl, val) =>
+            {
+                tbl.Controls.Add(new Label { Text = lbl, AutoSize = true, Padding = new Padding(0, 5, 0, 0) }, 0, row);
+                var tb = new TextBox { Text = val, Width = 170 };
+                tbl.Controls.Add(tb, 1, row++);
+                return tb;
+            };
+            Func<string, double, TextBox> addNum = (lbl, val) => addText(lbl, val.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+
+            var txtRev = addText("Default Revision Tag:", settings.DefaultRevision);
+            var txtCur = addText("Currency Symbol:", settings.CurrencySymbol);
+            var txtLaser = addNum("Laser Rate (/min):", settings.LaserRatePerMin);
+            var txtBrake = addNum("Press-Brake Rate (/bend):", settings.BrakeRatePerBend);
+            var txtPaint = addNum("Paint / Coating Rate (/m²):", settings.PaintRatePerSqm);
+            var txtSheetL = addNum("Stock Sheet Length (mm):", settings.StockSheetLengthMm);
+            var txtSheetW = addNum("Stock Sheet Width (mm):", settings.StockSheetWidthMm);
+            var txtBarL = addNum("Stock Bar Length (mm):", settings.StockBarLengthMm);
+            var txtBedL = addNum("Max Laser Bed Length (mm):", settings.MaxLaserBedLengthMm);
+            var txtBedW = addNum("Max Laser Bed Width (mm):", settings.MaxLaserBedWidthMm);
+            var txtEtchL = addText("Laser Etch DXF Layer:", settings.EtchLayerName);
+            var txtEtchH = addNum("Etch Text Height (mm):", settings.EtchTextHeightMm);
+
+            var chkNotch = new CheckBox { Text = "Enable Bend-Line V-Notches by Default", Checked = settings.EnableNotches, AutoSize = true };
+            tbl.Controls.Add(chkNotch, 0, row); tbl.SetColumnSpan(chkNotch, 2); row++;
+
+            var chkAutoNotch = new CheckBox { Text = "Auto-Size V-Notches by Sheet Thickness", Checked = settings.AutoNotchSizeByThickness, AutoSize = true };
+            tbl.Controls.Add(chkAutoNotch, 0, row); tbl.SetColumnSpan(chkAutoNotch, 2); row++;
+
+            var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(12, 8, 12, 8), BackColor = Color.FromArgb(241, 245, 249) };
+            var btnCancel = new Button { Text = "Cancel", Width = 85, Height = 28 };
+            btnCancel.Click += (s, e) => Close();
+            var btnSave = new Button { Text = "Save Settings", Width = 130, Height = 28, BackColor = Color.FromArgb(21, 128, 61), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font("Barlow", 9.5f, FontStyle.Bold) };
+            btnSave.Click += (s, e) =>
+            {
+                settings.DefaultRevision = string.IsNullOrWhiteSpace(txtRev.Text) ? "REV A" : txtRev.Text.Trim();
+                settings.CurrencySymbol = string.IsNullOrWhiteSpace(txtCur.Text) ? "$" : txtCur.Text.Trim();
+                if (double.TryParse(txtLaser.Text, out double v1) && v1 > 0) settings.LaserRatePerMin = v1;
+                if (double.TryParse(txtBrake.Text, out double v2) && v2 >= 0) settings.BrakeRatePerBend = v2;
+                if (double.TryParse(txtPaint.Text, out double v3) && v3 >= 0) settings.PaintRatePerSqm = v3;
+                if (double.TryParse(txtSheetL.Text, out double v4) && v4 > 100) settings.StockSheetLengthMm = v4;
+                if (double.TryParse(txtSheetW.Text, out double v5) && v5 > 100) settings.StockSheetWidthMm = v5;
+                if (double.TryParse(txtBarL.Text, out double v6) && v6 > 100) settings.StockBarLengthMm = v6;
+                if (double.TryParse(txtBedL.Text, out double v7) && v7 > 100) settings.MaxLaserBedLengthMm = v7;
+                if (double.TryParse(txtBedW.Text, out double v8) && v8 > 100) settings.MaxLaserBedWidthMm = v8;
+                settings.EtchLayerName = string.IsNullOrWhiteSpace(txtEtchL.Text) ? "ETCH_MARK" : txtEtchL.Text.Trim();
+                if (double.TryParse(txtEtchH.Text, out double v9) && v9 > 1) settings.EtchTextHeightMm = v9;
+                settings.EnableNotches = chkNotch.Checked;
+                settings.AutoNotchSizeByThickness = chkAutoNotch.Checked;
+                settings.Save();
+                DialogResult = DialogResult.OK;
+                Close();
+            };
+            footer.Controls.AddRange(new Control[] { btnCancel, btnSave });
+
+            Controls.Add(tbl);
+            Controls.Add(hdr);
+            Controls.Add(footer);
+        }
+    }
 }
