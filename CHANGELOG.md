@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- **Workspace & Repository Folder Organization:** Grouped all CAD add-ins cleanly by platform under `Inventor/`, `Fusion/`, and `SolidWorks/` (`Inventor/Inventor Production Suite Addin`, `Inventor/Inventor DXF Export Addin`, `Inventor/Inventor Bend Sequence Addin`, `Fusion/Fusion Production Suite Addin`, `SolidWorks/SolidWorks Production Suite Addin`, alongside standalone `Manual G Code Suite/`) and updated CI workflow and documentation paths.
+
 ### Added
 - **SOLIDWORKS Design & Production Suite Add-in (`SolidWorks Production Suite Addin/`, SOLIDWORKS 2020–2026 x64):**
   - Built a version-independent, zero-dependency 64-bit COM Add-In (`.NET Framework 4.8`, x64) implementing the official `ISwAddin` COM contract (`{DA306A0D-EAC5-4406-8610-B1DA805D9270}`) with late-bound COM automation (requires no version-locked `SolidWorks.Interop.*.dll`) and 64-bit `RegistryView.Registry64` registration into `HKLM\SOFTWARE\SolidWorks\AddIns`.
