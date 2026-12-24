@@ -1,6 +1,6 @@
-# CAD Design & Production Suite Add-ins (Autodesk Inventor 2025+ & Autodesk Fusion)
+# CAD Design & Production Suite Add-ins (Autodesk Inventor 2025+, Autodesk Fusion & SOLIDWORKS 2020–2026)
 
-Zero-dependency engineering and manufacturing automation suites for **Autodesk Inventor 2025+ (.NET 8 / C#)** and **Autodesk Fusion (Pure Python 3.14)**, built for Design & Production / Sheet-Metal Fabrication Engineers. All UI dialogs, HUDs, HTML shop reports, drawings, and Excel (`.xlsx`) outputs use **Barlow** typography.
+Zero-dependency engineering and manufacturing automation suites for **Autodesk Inventor 2025+ (.NET 8 / C#)**, **Autodesk Fusion (Pure Python 3.14)**, and **SOLIDWORKS 2020–2026 (.NET Framework 4.8 / x64 late-bound COM)**, built for Design & Production / Sheet-Metal Fabrication Engineers. All UI dialogs, HUDs, Task Panes, HTML shop reports, drawings, and Excel (`.xlsx`) outputs use **Barlow** typography.
 
 ---
 
@@ -10,6 +10,7 @@ Zero-dependency engineering and manufacturing automation suites for **Autodesk I
 |---|---|---|
 | `Inventor Production Suite Addin/` | **Autodesk Inventor 2025+** | Unified **Design & Production** ribbon suite combining Sheet-Metal Laser DXF + Etch Mark, Bend Sequence & Drawings, DFM & PEM Hole Auditors, Drawing QC Auditor, Bulk iProperties & Routing, ECO Revision Diff, Production BOM & Costing, 2D Sheet Nesting, Weldment & Hardware Kitting, Press-Brake Capacity Planner, Code-128 Barcode Shop Travelers, Packing & Lifting CG, One-Click Release Packager, and SolidWorks-style 4/8/12-Direction Mouse Gestures + `S`-Key Quick Bar + Custom Keyboard Shortcuts. |
 | `Fusion Production Suite Addin/` | **Autodesk Fusion** | Pure-Python **DESIGN & PRODUCTION** tab add-in mirroring the full production workflow (Batch DXF + Laser Etch, Bend Setup Sheets, DFM & PEM Audit, Bulk Properties, ECO Diff, Production BOM & Costing, 2D Nesting, Weldment/Hardware Kitting, Press-Brake Planner, Barcode Travelers, Packing/CG, One-Click Release Pack) plus zero-GIL native GDI+ SolidWorks 4/8/12-Direction Mouse Gestures, Floating `S`-Key Quick Bar, and Custom Keyboard Shortcuts. |
+| `SolidWorks Production Suite Addin/` | **SOLIDWORKS 2020–2026 (x64)** | Version-independent late-bound 64-bit COM Add-In (`ISwAddin` IID `{DA306A0D-EAC5-4406-8610-B1DA805D9270}`) with a **Design & Production** CommandManager tab + **Barlow** Task Pane delivering all 14 fabrication modules: Sheet-Metal Batch Flat-Pattern DXF (`ExportToDWG2`), Single-Stroke Laser Etch (`ETCH_MARK`), Press-Brake Bend Sequence & Setup Sheets, DFM Checker, PEM/ISO Hole Validator, Drawing QC Auditor (`.SLDDRW`), Bulk Custom Properties Editor, ECO Revision Diff & Delta DXFs, Production BOM & Costing, 2D Sheet Nesting (SVG + Excel), Weldment 1D 6000 mm Stock-Bar Saw Nesting & Hardware Pick-List, Press-Brake Capacity Planner, Code-128B Barcode Shop Job Travelers, Packing/Crating & Lifting CG Calculator, and One-Click Release Packager. |
 | `Inventor DXF Export Addin/` | **Autodesk Inventor 2025+** | Original standalone Sheet-Metal Flat Pattern DXF Export & V-Notch add-in (archived reference; merged into `Inventor Production Suite Addin`). |
 | `Inventor Bend Sequence Addin/` | **Autodesk Inventor 2025+** | Original standalone Sheet-Metal Bend Sequence & Drawing Generator add-in (archived reference; merged into `Inventor Production Suite Addin`). |
 
@@ -54,6 +55,11 @@ Uses a fast **VS Code / SolidWorks unified searchable table** in both Inventor a
 
 ### Autodesk Fusion
 - Double-click `Fusion Production Suite Addin\Install_Fusion.bat` (deploys to `%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\FusionProductionSuite`), then open Fusion (`Shift+S` → **Add-Ins** → `FusionProductionSuite` → **Run**).
+
+### SOLIDWORKS 2020–2026 (64-bit)
+- **Ready-to-run 1-click portable installer:** Right-click `SolidWorks Production Suite Addin\Portable_Installer\Install_SolidWorks.bat` → **Run as administrator** (copies `SolidWorksProductionSuite.dll` to `%ProgramFiles%\SolidWorksProductionSuite` and registers 64-bit COM + `HKLM\SOFTWARE\SolidWorks\AddIns` via `RegAsm.exe /codebase`).
+- Open SOLIDWORKS → **Tools → Add-Ins** → enable **Design & Production Suite** (adds both the **Design & Production** CommandManager tab and the right-hand **Barlow Task Pane**).
+- **Build from source:** `dotnet build "SolidWorks Production Suite Addin\SolidWorksProductionSuite.sln" -c Release -p:Platform=x64` (zero NuGet / SOLIDWORKS interop DLLs required).
 
 ---
 
