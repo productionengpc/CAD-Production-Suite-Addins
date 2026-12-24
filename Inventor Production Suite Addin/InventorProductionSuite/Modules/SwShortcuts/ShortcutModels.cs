@@ -157,11 +157,41 @@ public sealed class ShortcutProfile
                     }
                 }
                 slots.Sort((a, b) => a.SectorIndex.CompareTo(b.SectorIndex));
+
+                // Auto-migrate any legacy v1/v2 Inventor command names to live-verified Inventor 2025 InternalNames
+                foreach (GestureSlot slot in slots)
+                {
+                    if (!string.IsNullOrWhiteSpace(slot.CommandInternalName) &&
+                        InventorCommandCatalog.LegacyCommandMigrations.TryGetValue(slot.CommandInternalName.Trim(), out string? migrated))
+                    {
+                        slot.CommandInternalName = migrated;
+                    }
+                }
             }
 
             if (!SBarItems.TryGetValue(ctx, out List<SBarSlot>? sbar) || sbar.Count == 0)
             {
                 SBarItems[ctx] = defaults.SBarItems[ctx];
+            }
+            else
+            {
+                foreach (SBarSlot sb in sbar)
+                {
+                    if (!string.IsNullOrWhiteSpace(sb.CommandInternalName) &&
+                        InventorCommandCatalog.LegacyCommandMigrations.TryGetValue(sb.CommandInternalName.Trim(), out string? migrated))
+                    {
+                        sb.CommandInternalName = migrated;
+                    }
+                }
+            }
+        }
+
+        foreach (KeyboardShortcutBinding kb in KeyboardShortcuts)
+        {
+            if (!string.IsNullOrWhiteSpace(kb.CommandInternalName) &&
+                InventorCommandCatalog.LegacyCommandMigrations.TryGetValue(kb.CommandInternalName.Trim(), out string? migrated))
+            {
+                kb.CommandInternalName = migrated;
             }
         }
     }

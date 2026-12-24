@@ -12,25 +12,54 @@ public sealed record CommandEntry(string InternalName, string DisplayName, strin
 /// </summary>
 public static class InventorCommandCatalog
 {
-    // Fallback aliases for Inventor commands whose internal names vary slightly across versions/environments
-    // Live-verified Inventor 2025 fallback aliases so commands work reliably across Part/Asm/Drawing & versions
+    // Live-verified Inventor 2025 bidirectional fallback aliases (maps both current and legacy saved names)
+    public static readonly Dictionary<string, string> LegacyCommandMigrations = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["SketchCircleCenterPointCmd"] = "SketchCenterPointCircleCmd",
+        ["SketchArcThreePointCmd"] = "SketchThreePointArcCmd",
+        ["SketchRectTwoPointCmd"] = "SketchTwoPointRectangleCmd",
+        ["SketchRectTwoPointCenterCmd"] = "SketchTwoPointCenRectangleCmd",
+        ["SketchFinishSketchCmd"] = "Finish2dSketchCmd",
+        ["PartSketch2dCmd"] = "PartNewSketchCmd",
+        ["PartMirrorCmd"] = "PartMirrorFeatureCmd",
+        ["AssemblyConstraintCmd"] = "AssemblyInsertConstraintCmd",
+        ["AssemblyJointCmd"] = "AssemblyJointComponentCmd",
+        ["AssemblyRectangularPatternCmd"] = "AssemblyPatternComponentCmd",
+        ["AssemblyMirrorCmd"] = "AssemblyMirrorComponentCmd",
+        ["DrawingRetrieveDimensionsCmd"] = "DrawingRetrieveDimsCmd",
+        ["DrawingHoleThreadNoteCmd"] = "DrawingHoleThreadNotesCmd",
+        ["DrawingBendNoteCmd"] = "DrawingBendNotesCmd"
+    };
+
     private static readonly Dictionary<string, string[]> FallbackAliases = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Finish2dSketchCmd"] = new[] { "Finish2dSketchCmd", "DrawingFinishSketchCmd", "FinishSketch", "AppReturnPreviousCmd" },
+        ["SketchFinishSketchCmd"] = new[] { "Finish2dSketchCmd", "DrawingFinishSketchCmd", "FinishSketch", "AppReturnPreviousCmd" },
         ["SketchCenterPointCircleCmd"] = new[] { "SketchCenterPointCircleCmd", "SketchCircleCenterPointCmd" },
+        ["SketchCircleCenterPointCmd"] = new[] { "SketchCenterPointCircleCmd", "SketchCircleCenterPointCmd" },
+        ["SketchThreePointArcCmd"] = new[] { "SketchThreePointArcCmd", "SketchArcThreePointCmd" },
+        ["SketchArcThreePointCmd"] = new[] { "SketchThreePointArcCmd", "SketchArcThreePointCmd" },
         ["SketchTwoPointRectangleCmd"] = new[] { "SketchTwoPointRectangleCmd", "SketchRectTwoPointCmd" },
+        ["SketchRectTwoPointCmd"] = new[] { "SketchTwoPointRectangleCmd", "SketchRectTwoPointCmd" },
         ["SketchTwoPointCenRectangleCmd"] = new[] { "SketchTwoPointCenRectangleCmd", "SketchRectTwoPointCenterCmd", "SketchTwoPointRectangleCmd" },
-        ["PartNewSketchCmd"] = new[] { "PartNewSketchCmd", "AppSketch2DWrapperCmd" },
+        ["SketchRectTwoPointCenterCmd"] = new[] { "SketchTwoPointCenRectangleCmd", "SketchRectTwoPointCenterCmd", "SketchTwoPointRectangleCmd" },
+        ["PartNewSketchCmd"] = new[] { "PartNewSketchCmd", "AppSketch2DWrapperCmd", "PartSketch2dCmd" },
+        ["PartSketch2dCmd"] = new[] { "PartNewSketchCmd", "AppSketch2DWrapperCmd", "PartSketch2dCmd" },
         ["PartMirrorFeatureCmd"] = new[] { "PartMirrorFeatureCmd", "PartMirrorCmd" },
+        ["PartMirrorCmd"] = new[] { "PartMirrorFeatureCmd", "PartMirrorCmd" },
         ["AppLocalUpdateCmd"] = new[] { "AppLocalUpdateCmd", "AppGlobalUpdateCmd" },
         ["AssemblyInsertConstraintCmd"] = new[] { "AssemblyInsertConstraintCmd", "AssemblyConstraintCmd" },
+        ["AssemblyConstraintCmd"] = new[] { "AssemblyInsertConstraintCmd", "AssemblyConstraintCmd" },
         ["AssemblyJointComponentCmd"] = new[] { "AssemblyJointComponentCmd", "AssemblyJointCmd" },
+        ["AssemblyJointCmd"] = new[] { "AssemblyJointComponentCmd", "AssemblyJointCmd" },
         ["AssemblyAnalyzeInterferenceCmd"] = new[] { "AssemblyAnalyzeInterferenceCmd", "AssemblyHalfSectionViewCmd" },
         ["AssemblyPatternComponentCmd"] = new[] { "AssemblyPatternComponentCmd", "AssemblyRectangularPatternCmd" },
         ["AssemblyMirrorComponentCmd"] = new[] { "AssemblyMirrorComponentCmd", "AssemblyMirrorCmd" },
         ["DrawingRetrieveDimsCmd"] = new[] { "DrawingRetrieveDimsCmd", "DrawingRetrieveDimensionsCmd" },
         ["DrawingHoleThreadNotesCmd"] = new[] { "DrawingHoleThreadNotesCmd", "DrawingHoleThreadNoteCmd" },
-        ["DrawingBendNotesCmd"] = new[] { "DrawingBendNotesCmd", "DrawingBendNoteCmd" }
+        ["DrawingHoleThreadNoteCmd"] = new[] { "DrawingHoleThreadNotesCmd", "DrawingHoleThreadNoteCmd" },
+        ["DrawingBendNotesCmd"] = new[] { "DrawingBendNotesCmd", "DrawingBendNoteCmd" },
+        ["DrawingBendNoteCmd"] = new[] { "DrawingBendNotesCmd", "DrawingBendNoteCmd" }
     };
 
     public static GestureContext DetectCurrentContext(Inventor.Application app)

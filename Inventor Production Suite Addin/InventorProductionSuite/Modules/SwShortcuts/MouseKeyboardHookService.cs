@@ -277,7 +277,10 @@ public sealed class MouseKeyboardHookService : IDisposable
                                 GestureSlot? slot = _profile.GetSlotForActiveSector(_dragContext, finalSector);
                                 if (slot is not null && !string.IsNullOrWhiteSpace(slot.CommandInternalName))
                                 {
-                                    InventorCommandCatalog.TryExecuteCommand(_app, slot.CommandInternalName, out _);
+                                    if (!InventorCommandCatalog.TryExecuteCommand(_app, slot.CommandInternalName, out string? err) && !string.IsNullOrWhiteSpace(err))
+                                    {
+                                        try { _app.StatusBarText = $"[Gesture {slot.DisplayLabel}] {err}"; } catch { }
+                                    }
                                 }
                             }
                         });

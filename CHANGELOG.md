@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- **Mouse Gesture Command IDs (Both Inventor 2025 & Fusion):**
+  - **Inventor (`InventorCommandCatalog.cs`, `ShortcutModels.cs`, `MouseKeyboardHookService.cs`):** Added bidirectional legacy-to-2025 command aliases and automatic `sw_shortcuts.json` self-healing migration for all 10 stale v1/v2 InternalNames (`SketchCircleCenterPointCmd` → `SketchCenterPointCircleCmd`, `SketchArcThreePointCmd` → `SketchThreePointArcCmd`, `SketchRectTwoPointCmd` → `SketchTwoPointRectangleCmd`, `SketchRectTwoPointCenterCmd` → `SketchTwoPointCenRectangleCmd`, `SketchFinishSketchCmd` → `Finish2dSketchCmd`, `PartSketch2dCmd` → `PartNewSketchCmd`, `AssemblyConstraintCmd` → `AssemblyInsertConstraintCmd`, `AssemblyJointCmd` → `AssemblyJointComponentCmd`, `DrawingHoleThreadNoteCmd` → `DrawingHoleThreadNotesCmd`, `DrawingBendNoteCmd` → `DrawingBendNotesCmd`), plus status-bar notices when a gesture command is disabled in the active document.
+  - **Fusion (`sw_gestures_fusion.py`):** Updated all 38 `FUSION_CMD_ALIASES` entries with live-verified Fusion 2026 `CommandDefinition.id`s (`FusionSheetMetalFlangeCommand`, `FusionSheetMetalFlatPatternCmd`, `FusionSheetmetalUnfoldCommand`, `InterferenceCheckCommand`, `FusionHalfSectionViewCommand`, `FusionComputeAllCommand`, `JointAssembleCmdNew`, `FusionMoveComponentsCommand`, `FusionImportCommand`, `DrawSpline`, `DrawPolyline`, `ShapeRectangleTwoPoint`, `ShapeRectangleCenter`, `TrimSketchCmd`, `CircleCenterRadius`, `HomeCommand`, `ZoomFitCommandGroup`, `FusionDrawingCentermarkCommand`, `FusionDrawingViewProjectCommand`, `FusionDrawingViewBaseCommand`, `FusionDrawingViewSectionCommand`, `FusionDrawingCreatePartsListCommand`, `FusionDrawingMTextCommand`, `FusionHoleCommand`, `FusionShellBodyCommand`, `FusionPressPullCommand`, plus Sketch/Drawing fallbacks).
+
 ---
 
 ## [1.2.0] - 2026-12-24
