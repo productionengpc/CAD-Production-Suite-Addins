@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+---
+
+## [1.2.0] - 2026-12-24
+
 ### Fixed
 - **Strict Foreground PID, Caret & WPF Search/Text-Input Guards (Both Inventor & Fusion):** Hardened `MouseKeyboardHookService.cs` (Inventor) and `gesture_helper_proc.py` (Fusion) so the `S`-Key Quick Bar and custom keyboard shortcuts NEVER hijack typing in external apps (e.g., Notepad, Sticky Notes, browsers) or inside CAD search bars / WPF property panels / dimension inputs — now verifies foreground window PID, non-minimized state (`!IsIconic`), global foreground thread `GetGUIThreadInfo(0)` active/focus PID, active blinking caret (`hwndCaret`), and WPF/WebView (`HwndWrapper`/`Chrome`/`DirectUI`) text focus, plus adds Inventor status-bar feedback when a shortcut command is disabled in the active environment.
 - **Fusion Keyboard Shortcuts & S-Key Capture (`gesture_editor_proc.py`, `gesture_helper_proc.py`, `sw_gestures_fusion.py`):**
