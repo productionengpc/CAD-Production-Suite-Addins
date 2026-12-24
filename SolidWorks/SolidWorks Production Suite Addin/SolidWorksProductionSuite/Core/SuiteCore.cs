@@ -17,6 +17,14 @@ namespace SolidWorksProductionSuite.Core
         Unknown
     }
 
+    public enum NotchShape
+    {
+        Triangle = 0,
+        Circle = 1,
+        USlot = 2,
+        Rectangle = 3
+    }
+
     public sealed class SuiteSettings
     {
         public string DefaultRevision { get; set; } = "REV A";
@@ -36,8 +44,37 @@ namespace SolidWorksProductionSuite.Core
         public double MaxLaserBedWidthMm { get; set; } = 1500.0;
         public double EtchTextHeightMm { get; set; } = 6.0;
         public string EtchLayerName { get; set; } = "ETCH_MARK";
+        public bool EnableAutoDxfEtch { get; set; } = true;
         public double CrateWallAllowanceMm { get; set; } = 120.0;
         public double CrateTarePerSqmKg { get; set; } = 11.5;
+
+        // Bend-Line V-Notch & Flat-Pattern DXF Options (parity with Inventor & Fusion)
+        public bool EnableNotches { get; set; } = true;
+        public NotchShape NotchShape { get; set; } = NotchShape.Triangle;
+        public double NotchWidthMm { get; set; } = 2.0;
+        public double NotchDepthMm { get; set; } = 1.5;
+        public bool AutoNotchSizeByThickness { get; set; } = true;
+        public bool IncludeBendLines { get; set; } = false;
+        public bool OrientLongestSideHorizontal { get; set; } = false;
+        public bool RemoveDuplicateEdges { get; set; } = true;
+        public bool SortIntoThicknessSubfolders { get; set; } = true;
+        public bool SortIntoMaterialSubfolders { get; set; } = false;
+        public bool ThicknessAsPrefix { get; set; } = true;
+        public bool AppendQuantityToFilename { get; set; } = true;
+
+        public Tuple<double, double> GetEffectiveNotchDimensions(double thicknessMm)
+        {
+            if (!AutoNotchSizeByThickness || thicknessMm <= 0)
+                return Tuple.Create(Math.Max(0.4, NotchWidthMm), Math.Max(0.4, NotchDepthMm));
+
+            if (thicknessMm <= 1.0) return Tuple.Create(1.2, 1.0);
+            if (thicknessMm <= 1.5) return Tuple.Create(1.6, 1.2);
+            if (thicknessMm <= 2.0) return Tuple.Create(2.0, 1.5);
+            if (thicknessMm <= 3.0) return Tuple.Create(2.5, 1.8);
+            if (thicknessMm <= 4.0) return Tuple.Create(3.0, 2.0);
+            if (thicknessMm <= 6.0) return Tuple.Create(3.5, 2.5);
+            return Tuple.Create(4.0, 3.0);
+        }
 
         public static string AppDataDirectory
         {
@@ -169,6 +206,18 @@ namespace SolidWorksProductionSuite.Core
             if (string.IsNullOrWhiteSpace(raw)) return "Unnamed";
             string cleaned = Regex.Replace(raw.Trim(), @"[<>:""/\\|?*]", "_").Trim(' ', '.');
             return string.IsNullOrEmpty(cleaned) ? "Unnamed" : cleaned;
+        }
+
+        public static string FormatThicknessTag(double thicknessMm)
+        {
+            if (thicknessMm <= 0) return "0mm";
+            double rounded = Math.Round(thicknessMm, 2);
+            return rounded.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "mm";
+        }
+
+        public static string BuildThicknessFolderName(double thicknessMm)
+        {
+            return FormatThicknessTag(thicknessMm) + " Bracket";
         }
 
         public static PartCategory ClassifyPart(SwComponentRecord rec)

@@ -99,6 +99,9 @@ ICON_SPECS: Dict[str, Tuple[Tuple[int, int, int], Tuple[int, int, int], str]] = 
     "packing":    ((180, 120, 48),  (120, 74, 22),   "wheel"),
     "release":    ((21, 128, 61),   (27, 54, 93),    "check"),
     "gestures":   ((2, 132, 199),   (15, 23, 42),    "wheel"),
+    "group_thk":  ((8, 145, 178),   (14, 116, 144),  "grid"),
+    "step":       ((37, 99, 235),   (30, 64, 175),   "box"),
+    "settings":   ((71, 85, 105),   (30, 41, 59),    "wheel"),
 }
 
 

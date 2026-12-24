@@ -17,27 +17,32 @@ namespace SolidWorksProductionSuite.Core
 
         private static readonly string[] Badges =
         {
-            "DXF", "ETC", "BND", "DFM", "PEM", "DWG", "PRP",
-            "ECO", "BOM", "NST", "KIT", "BRK", "TRV", "PKG", "REL"
+            "DXF", "ETC", "GRP", "BND", "DRW", "PDF", "DFM", "PEM", "DWG", "PRP",
+            "ECO", "BOM", "NST", "KIT", "STP", "BRK", "TRV", "PKG", "REL", "CFG"
         };
 
         private static readonly Color[] Colors =
         {
             Color.FromArgb(2, 132, 199),   // DXF
             Color.FromArgb(14, 165, 233),  // ETCH
-            Color.FromArgb(234, 88, 12),   // BEND
+            Color.FromArgb(8, 145, 178),   // GROUP BY THICKNESS
+            Color.FromArgb(234, 88, 12),   // BEND SETUP
+            Color.FromArgb(194, 65, 12),   // BEND DRAWINGS
+            Color.FromArgb(185, 28, 28),   // SAVE DRAWING PDF
             Color.FromArgb(220, 38, 38),   // DFM
             Color.FromArgb(190, 24, 93),   // PEM
-            Color.FromArgb(124, 58, 237),  // DWG
+            Color.FromArgb(124, 58, 237),  // DRAWING QC
             Color.FromArgb(27, 54, 93),    // PROPS
             Color.FromArgb(217, 119, 6),   // ECO
             Color.FromArgb(21, 128, 61),   // BOM
             Color.FromArgb(13, 148, 136),  // NEST
             Color.FromArgb(79, 70, 229),   // KIT
+            Color.FromArgb(37, 99, 235),   // STEP
             Color.FromArgb(180, 83, 9),    // BRAKE
             Color.FromArgb(30, 41, 59),    // TRAVELER
             Color.FromArgb(101, 163, 13),  // PACKING
-            Color.FromArgb(15, 118, 110)   // RELEASE
+            Color.FromArgb(15, 118, 110),  // RELEASE
+            Color.FromArgb(71, 85, 105)    // SETTINGS
         };
 
         public static string[] EnsureCommandManagerIconStrips()

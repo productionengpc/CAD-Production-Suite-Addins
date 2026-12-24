@@ -43,6 +43,17 @@ def sanitize_filename(raw: str) -> str:
     return cleaned.strip(" .") or "Unnamed"
 
 
+def format_thickness_tag(thickness_mm: float) -> str:
+    if thickness_mm <= 0:
+        return "0mm"
+    val = f"{round(thickness_mm, 2):.2f}".rstrip("0").rstrip(".")
+    return f"{val}mm"
+
+
+def build_thickness_folder_name(thickness_mm: float) -> str:
+    return f"{format_thickness_tag(thickness_mm)} Bracket"
+
+
 @dataclass
 class PressBrakeMachine:
     name: str = "Press Brake"
@@ -97,13 +108,42 @@ class SuiteSettings:
     saw_kerf_mm: float = 3.0
     bar_end_trim_mm: float = 20.0
 
-    # Laser DXF Etch
+    # Laser DXF Etch & Bend-Line V-Notch (parity with Inventor & SOLIDWORKS)
     enable_auto_dxf_etch: bool = True
     etch_layer_name: str = "ETCH_MARK"
     etch_aci_color: int = 3
     etch_text_height_mm: float = 8.0
     etch_template: str = "{PartNumber} {Rev}"
     etch_include_up_arrow: bool = True
+    enable_notches: bool = True
+    notch_shape: str = "Triangle"  # Triangle, Circle, U-Slot, Rectangle
+    notch_width_mm: float = 2.0
+    notch_depth_mm: float = 1.5
+    auto_notch_size_by_thickness: bool = True
+    include_bend_lines: bool = False
+    orient_longest_side_horizontal: bool = False
+    remove_duplicate_edges: bool = True
+    sort_into_thickness_subfolders: bool = True
+    sort_into_material_subfolders: bool = False
+    thickness_as_prefix: bool = True
+    append_quantity_to_filename: bool = True
+
+    def get_effective_notch_dimensions(self, thickness_mm: float) -> tuple[float, float]:
+        if not self.auto_notch_size_by_thickness or thickness_mm <= 0:
+            return (max(0.4, float(self.notch_width_mm)), max(0.4, float(self.notch_depth_mm)))
+        if thickness_mm <= 1.0:
+            return (1.2, 1.0)
+        if thickness_mm <= 1.5:
+            return (1.6, 1.2)
+        if thickness_mm <= 2.0:
+            return (2.0, 1.5)
+        if thickness_mm <= 3.0:
+            return (2.5, 1.8)
+        if thickness_mm <= 4.0:
+            return (3.0, 2.0)
+        if thickness_mm <= 6.0:
+            return (3.5, 2.5)
+        return (4.0, 3.0)
 
     # Packing & CG
     crate_side_clr_mm: float = 60.0

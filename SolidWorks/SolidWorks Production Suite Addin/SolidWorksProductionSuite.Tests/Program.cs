@@ -30,6 +30,7 @@ namespace SolidWorksProductionSuite.Tests
                 RunTest("SimpleXlsxWriter produces valid OpenXML .xlsx with Barlow font", () => TestXlsxWriter(tempRoot));
                 RunTest("SuiteIcons generates valid 20/32/40/64/96/128px CommandManager BMP strips & main icons", TestSuiteIcons);
                 RunTest("DxfEtchModule injects ETCH_MARK single-stroke lines & updates $HANDSEED", () => TestDxfEtch(tempRoot));
+                RunTest("DxfVNotchProcessor cuts Triangle/Circle/USlot/Rect notches, deduplicates, rotates & AssemblyOrganizer naming", TestVNotchAndOrganizer);
                 RunTest("BendSetupModule predicts short-flange-first sequence & exports Barlow HTML + XLSX", () => TestBendSetup(tempRoot));
                 RunTest("DfmPemDrawingModule catches DFM errors/warnings and PEM exact + near-miss holes", () => TestDfmAndPem(tempRoot));
                 RunTest("PropertiesEcoModule snapshot roundtrip & ECO diff classification", () => TestEcoDiff(tempRoot));
@@ -180,7 +181,7 @@ namespace SolidWorksProductionSuite.Tests
                 using (var bmp = new Bitmap(strips[i]))
                 {
                     Assert(bmp.Height == expected[i], $"Strip height mismatch for {expected[i]}px");
-                    Assert(bmp.Width == expected[i] * 15, $"Strip width should be 15 * {expected[i]}px, got {bmp.Width}");
+                    Assert(bmp.Width == expected[i] * 20, $"Strip width should be 20 * {expected[i]}px, got {bmp.Width}");
                 }
             }
             string[] mains = SuiteIcons.EnsureMainIcons();
@@ -213,6 +214,46 @@ namespace SolidWorksProductionSuite.Tests
             Assert(stamped.Contains("ETCH_MARK"), "Stamped DXF missing ETCH_MARK layer");
             Assert(!stamped.Contains("9" + Environment.NewLine + "$HANDSEED" + Environment.NewLine + "5" + Environment.NewLine + "600"),
                 "$HANDSEED should have been incremented beyond 600");
+        }
+
+        private static void TestVNotchAndOrganizer()
+        {
+            Assert(SuiteHelper.BuildThicknessFolderName(2.0) == "2mm Bracket", "Expected '2mm Bracket'");
+            Assert(SuiteHelper.BuildThicknessFolderName(1.5) == "1.5mm Bracket", "Expected '1.5mm Bracket'");
+            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "2mm Bracket" };
+            Assert(AssemblyOrganizerModule.MakeUniqueFolderName("2mm Bracket", existing) == "2mm Bracket (2)", "Unique folder naming failed");
+
+            // Tall 100x240 blank with 1 duplicate edge and 1 horizontal bend line across Y=120
+            string dxf = string.Join(Environment.NewLine, new[]
+            {
+                "0","SECTION","2","HEADER","9","$HANDSEED","5","600","0","ENDSEC",
+                "0","SECTION","2","ENTITIES",
+                "0","LINE","5","501","8","0","10","0","20","0","30","0","11","100","21","0","31","0",
+                "0","LINE","5","502","8","0","10","100","20","0","30","0","11","100","21","240","31","0",
+                "0","LINE","5","503","8","0","10","100","20","240","30","0","11","0","21","240","31","0",
+                "0","LINE","5","504","8","0","10","0","20","240","30","0","11","0","21","0","31","0",
+                "0","LINE","5","505","8","0","10","0","20","0","30","0","11","100","21","0","31","0", // duplicate edge
+                "0","LINE","5","506","8","BEND_LINES","62","3","10","0","20","120","30","0","11","100","21","120","31","0",
+                "0","ENDSEC","0","EOF"
+            });
+
+            foreach (NotchShape shape in Enum.GetValues(typeof(NotchShape)))
+            {
+                var st = new SuiteSettings
+                {
+                    EnableNotches = true,
+                    NotchShape = shape,
+                    AutoNotchSizeByThickness = true,
+                    IncludeBendLines = false,
+                    OrientLongestSideHorizontal = true,
+                    RemoveDuplicateEdges = true
+                };
+                string outDxf = DxfVNotchProcessor.ProcessDxfContent(dxf, 2.0, st, out DxfNotchResult res);
+                Assert(res.NotchesInserted == 2, $"Expected 2 notches for shape {shape}, got {res.NotchesInserted}");
+                Assert(res.DuplicatesRemoved == 1, $"Expected 1 duplicate removed for {shape}");
+                Assert(res.RotatedHorizontal, $"Expected 100x240 blank to rotate horizontal for {shape}");
+                Assert(!outDxf.Contains("BEND_LINES"), "Bend lines should be stripped when IncludeBendLines=false");
+            }
         }
 
         private static List<SwComponentRecord> BuildSampleAssembly()
