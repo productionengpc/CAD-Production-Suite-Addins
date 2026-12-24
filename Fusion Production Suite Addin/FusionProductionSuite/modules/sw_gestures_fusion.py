@@ -48,6 +48,11 @@ FUSION_CMD_ALIASES: Dict[str, List[str]] = {
     "Note":         ["DrawingTextCmd", "TextCommand"],
     "BaseView":     ["DrawingBaseViewCmd", "BaseViewCommand"],
     "PartsList":    ["DrawingPartsListCmd", "PartsListCommand"],
+    "ShowHide":     ["VisibilityToggleCmd", "ShowHideBodyCmd", "FusionDrawingShowHideCommand"],
+    "DirectEdit":   ["ParaMeshBaseFeatureCreateCommand", "ConvertToDMDesignCommand"],
+    "PressPull":    ["PressPullCommand", "FusionOffsetFacesCommand"],
+    "Hole":         ["Hole", "FusionHoleCommand"],
+    "Shell":        ["FusionShellCommand", "Shell"],
 }
 
 
@@ -235,6 +240,11 @@ def build_fusion_command_catalog(ui: Any = None) -> List[Dict[str, str]]:
         {"cmd": "ZoomFit",     "name": "Zoom Fit All",                  "label": "Zoom Fit",     "category": "View & Inspect"},
         {"cmd": "NormalTo",    "name": "Look At / Normal To",           "label": "Normal To",    "category": "View & Inspect"},
         {"cmd": "Isometric",   "name": "Home / Isometric View",         "label": "Isometric",    "category": "View & Inspect"},
+        {"cmd": "ShowHide",    "name": "Show / Hide (Design Toggle)",   "label": "Show/Hide",    "category": "View & Inspect"},
+        {"cmd": "PressPull",   "name": "Press Pull / Offset Faces",     "label": "Press Pull",   "category": "Solid & Sheet Metal"},
+        {"cmd": "Hole",        "name": "Hole",                          "label": "Hole",         "category": "Solid & Sheet Metal"},
+        {"cmd": "Shell",       "name": "Shell",                         "label": "Shell",        "category": "Solid & Sheet Metal"},
+        {"cmd": "DirectEdit",  "name": "Direct Edit (Base Feature)",    "label": "Direct Edit",  "category": "Solid & Sheet Metal"},
         {"cmd": "Centermark",  "name": "Drawing Centermark",            "label": "Centermark",   "category": "Drawing"},
         {"cmd": "ProjView",    "name": "Projected View",                "label": "Proj View",    "category": "Drawing"},
         {"cmd": "ModelItems",  "name": "Drawing Dimension",             "label": "Model Items",  "category": "Drawing"},
@@ -285,7 +295,9 @@ def build_fusion_command_catalog(ui: Any = None) -> List[Dict[str, str]]:
                     continue
                 seen_ids.add(cid)
                 low = f"{cid} {cname}".lower()
-                if "sketch" in low:
+                if any(k in cid for k in ("Publisher", "Sim", "CAM", "Iron", "Electron", "Ecad", "MAGNest")):
+                    cat = "Other Fusion Commands"
+                elif "sketch" in low:
                     cat = "Sketch"
                 elif any(k in low for k in ("drawing", "callout", "balloon", "partslist", "view")):
                     cat = "Drawing"
@@ -379,15 +391,23 @@ def execute_fusion_gesture_command(app: Any, ui: Any, cmd_alias: str, sector: in
         return False
 
     candidates = FUSION_CMD_ALIASES.get(cmd_alias, [cmd_alias])
+    found_disabled = False
     for cid in candidates:
         try:
             cd = ui.commandDefinitions.itemById(cid)
             if cd is not None:
+                ctrl_def = getattr(cd, "controlDefinition", None)
+                if ctrl_def is not None and hasattr(ctrl_def, "isEnabled") and not ctrl_def.isEnabled:
+                    found_disabled = True
+                    continue
                 cd.execute()
                 return True
-        except Exception:
-            pass
-    log_warn(f"Fusion command alias '{cmd_alias}' did not match an active CommandDefinition.")
+        except Exception as ex:
+            log_warn(f"Fusion command '{cid}' execution error: {ex}")
+    if found_disabled:
+        log_warn(f"Fusion command '{cmd_alias}' is currently disabled in the active workspace/selection.")
+    else:
+        log_warn(f"Fusion command alias '{cmd_alias}' did not match an active CommandDefinition.")
     return False
 
 

@@ -978,6 +978,19 @@ def main() -> None:
             hwnd = _user32.GetForegroundWindow()
             if not hwnd:
                 return 0
+            # Primary check: foreground window belongs to the actual Fusion360.exe parent process
+            # (never matches our own python.exe customizer or browser tabs, and works regardless of window title!)
+            if parent_pid > 0:
+                fg_pid = wintypes.DWORD(0)
+                _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(fg_pid))
+                if int(fg_pid.value) != int(parent_pid):
+                    return 0
+                # Skip standard Win32 Save/Open modal dialogs (#32770)
+                cbuf = ctypes.create_unicode_buffer(64)
+                _user32.GetClassNameW(hwnd, cbuf, 64)
+                if cbuf.value == "#32770":
+                    return 0
+                return int(hwnd)
             buf = ctypes.create_unicode_buffer(256)
             _user32.GetWindowTextW(hwnd, buf, 256)
             if "Fusion" not in buf.value:
@@ -1088,9 +1101,9 @@ def main() -> None:
                         if info.dwExtraInfo != SYNTHETIC_TAG:
                             fg = is_fusion_foreground()
                             if fg and not is_text_input_focused(fg):
-                                ctrl_d = bool(_user32.GetAsyncKeyState(0x11) & 0x8000)
-                                shift_d = bool(_user32.GetAsyncKeyState(0x10) & 0x8000)
-                                alt_d = bool(_user32.GetAsyncKeyState(0x12) & 0x8000)
+                                ctrl_d = bool((_user32.GetAsyncKeyState(0x11) | _user32.GetAsyncKeyState(0xA2) | _user32.GetAsyncKeyState(0xA3)) & 0x8000)
+                                shift_d = bool((_user32.GetAsyncKeyState(0x10) | _user32.GetAsyncKeyState(0xA0) | _user32.GetAsyncKeyState(0xA1)) & 0x8000)
+                                alt_d = bool(info.flags & 0x20) or bool((_user32.GetAsyncKeyState(0x12) | _user32.GetAsyncKeyState(0xA4) | _user32.GetAsyncKeyState(0xA5)) & 0x8000)
                                 combo = vk_to_combo(int(info.vkCode), ctrl_d, shift_d, alt_d)
                                 if combo:
                                     sbar_key = str(profile.get("s_bar_key", "S")).strip()

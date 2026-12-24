@@ -134,18 +134,26 @@ def _ensure_profile_complete(prof: dict) -> dict:
 
 
 def _tk_event_to_combo(event: tk.Event) -> str:
-    """Converts a Tkinter KeyPress event into canonical shortcut string (matching gesture_helper_proc.vk_to_combo)."""
+    """Converts a Tkinter KeyPress event into canonical shortcut string (matching gesture_helper_proc.vk_to_combo).
+    On Windows, reads real hardware Ctrl/Shift/Alt via GetAsyncKeyState because Tkinter's 0x0008 state bit is NumLock!
+    """
     ks = str(getattr(event, "keysym", "") or "")
     if ks in (
         "Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_R",
-        "Super_L", "Super_R", "Win_L", "Win_R", "Caps_Lock", "Num_Lock",
+        "Super_L", "Super_R", "Win_L", "Win_R", "Caps_Lock", "Num_Lock", "Scroll_Lock",
     ):
         return ""
 
-    state = int(getattr(event, "state", 0) or 0)
-    ctrl = bool(state & 0x0004)
-    shift = bool(state & 0x0001)
-    alt = bool(state & 0x20000) or bool(state & 0x0008)
+    if os.name == "nt":
+        u32 = ctypes.windll.user32
+        ctrl = bool((u32.GetAsyncKeyState(0x11) | u32.GetAsyncKeyState(0xA2) | u32.GetAsyncKeyState(0xA3)) & 0x8000)
+        shift = bool((u32.GetAsyncKeyState(0x10) | u32.GetAsyncKeyState(0xA0) | u32.GetAsyncKeyState(0xA1)) & 0x8000)
+        alt = bool((u32.GetAsyncKeyState(0x12) | u32.GetAsyncKeyState(0xA4) | u32.GetAsyncKeyState(0xA5)) & 0x8000)
+    else:
+        state = int(getattr(event, "state", 0) or 0)
+        ctrl = bool(state & 0x0004)
+        shift = bool(state & 0x0001)
+        alt = bool(state & 0x20000)
 
     special = {
         "space": "Space", "Tab": "Tab", "Escape": "Escape", "Return": "Enter", "BackSpace": "Backspace",
@@ -235,8 +243,9 @@ class FusionGestureEditorApp:
         self._filtered_sbar_cmds: List[Dict[str, str]] = []
         self._filtered_kbd_cmds: List[Dict[str, str]] = []
 
-        # Pause Fusion shortcut hooks while user is configuring shortcuts
-        self._send_notify({"editor_paused": True})
+        # No need to pause Fusion hooks: helper checks fg_pid == Fusion360 parent_pid,
+        # so typing inside this customizer subprocess never fires Fusion shortcuts.
+        self._send_notify({"editor_paused": False})
 
         raw_prof = {}
         try:
