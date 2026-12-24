@@ -71,3 +71,32 @@ jobs:
           $strayPdb = Get-ChildItem "Inventor Production Suite Addin/Portable_Installer" -Recurse -Filter "*.pdb"
           if ($strayPdb) { throw "Unexpected .pdb debug symbols committed inside Portable_Installer" }
           Write-Host "Inventor integrity & Barlow checks passed."
+
+  solidworks-suite:
+    name: SOLIDWORKS Suite (Build, Unit Tests & Barlow Checks)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build SOLIDWORKS Production Suite (Release | x64)
+        run: dotnet build "SolidWorks Production Suite Addin/SolidWorksProductionSuite.sln" -c Release -p:Platform=x64
+
+      - name: Run SOLIDWORKS Suite unit tests
+        run: '"SolidWorks Production Suite Addin/SolidWorksProductionSuite.Tests/bin/x64/Release/net48/SolidWorksProductionSuite.Tests.exe"'
+        shell: cmd
+
+      - name: Verify Barlow typography & Portable Installer staging
+        shell: pwsh
+        run: |
+          $xlsx = Get-Content "SolidWorks Production Suite Addin/SolidWorksProductionSuite/Core/SimpleXlsxWriter.cs" -Raw
+          if ($xlsx -notmatch 'Barlow') { throw "Barlow font missing in SOLIDWORKS SimpleXlsxWriter.cs" }
+          $ui = Get-Content "SolidWorks Production Suite Addin/SolidWorksProductionSuite/Core/SwReportViewer.cs" -Raw
+          if ($ui -notmatch 'Barlow') { throw "Barlow font missing in SOLIDWORKS SwReportViewer.cs" }
+          $addin = Get-Content "SolidWorks Production Suite Addin/SolidWorksProductionSuite/SwProductionSuiteAddin.cs" -Raw
+          if ($addin -notmatch 'Barlow') { throw "Barlow font missing in SOLIDWORKS SwProductionSuiteAddin.cs" }
+          $stagedDll = "SolidWorks Production Suite Addin/Portable_Installer/AddinFiles/SolidWorksProductionSuite.dll"
+          if (!(Test-Path $stagedDll)) { throw "Missing staged DLL in SolidWorks Portable_Installer/AddinFiles" }
+          $strayPdb = Get-ChildItem "SolidWorks Production Suite Addin/Portable_Installer" -Recurse -Filter "*.pdb"
+          if ($strayPdb) { throw "Unexpected .pdb debug symbols committed inside SolidWorks Portable_Installer" }
+          Write-Host "SOLIDWORKS build, unit tests, Barlow & staging checks passed."

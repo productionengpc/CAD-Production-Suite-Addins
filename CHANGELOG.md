@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **SOLIDWORKS Design & Production Suite Add-in (`SolidWorks Production Suite Addin/`, SOLIDWORKS 2020–2026 x64):**
+  - Built a version-independent, zero-dependency 64-bit COM Add-In (`.NET Framework 4.8`, x64) implementing the official `ISwAddin` COM contract (`{DA306A0D-EAC5-4406-8610-B1DA805D9270}`) with late-bound COM automation (requires no version-locked `SolidWorks.Interop.*.dll`) and 64-bit `RegistryView.Registry64` registration into `HKLM\SOFTWARE\SolidWorks\AddIns`.
+  - Adds a **Design & Production** CommandManager ribbon tab (Part, Assembly, Drawing) with generated 20/32/40/64/96 px Barlow BMP icon strips plus a **Barlow**-styled right-hand **Task Pane** quick-launch console.
+  - Implements all **14 Design & Production / Sheet-Metal Manufacturing modules**: Sheet-Metal Flat-Pattern Batch DXF Exporter (`ExportToDWG2`) + Single-Stroke Laser Etch (`ETCH_MARK` + `$HANDSEED`), Press-Brake Bend Sequence & Setup Sheets (8×t V-die + air-bending tonnage), DFM & Design Checker, PEM Clinch & ISO Hole Validator, SOLIDWORKS `.SLDDRW` Drawing QC Auditor (with Barlow font check), Bulk Custom Properties & Routing Editor, ECO Revision Baseline / Diff & Delta DXF Exporter, Production BOM & Costing (`.xlsx`/`.csv`/`.html`), 2D Sheet Nesting (SVG + Excel), Weldment 1D 6000 mm Stock-Bar Saw Nesting & Hardware Pick-List, Press-Brake Capacity Planner, Code-128B SVG Barcode Shop Job Travelers, Packing/Crating & Lifting CG Calculator, and One-Click Revision-Stamped Release Packager.
+  - Added 1-click Administrator installers (`Install_SolidWorks.bat` / `Uninstall_SolidWorks.bat`), 11 automated unit tests (`SolidWorksProductionSuite.Tests`), and a dedicated `solidworks-suite` GitHub Actions CI job.
+
 ### Fixed
 - **Mouse Gesture Command IDs (Both Inventor 2025 & Fusion):**
   - **Inventor (`InventorCommandCatalog.cs`, `ShortcutModels.cs`, `MouseKeyboardHookService.cs`):** Added bidirectional legacy-to-2025 command aliases and automatic `sw_shortcuts.json` self-healing migration for all 10 stale v1/v2 InternalNames (`SketchCircleCenterPointCmd` → `SketchCenterPointCircleCmd`, `SketchArcThreePointCmd` → `SketchThreePointArcCmd`, `SketchRectTwoPointCmd` → `SketchTwoPointRectangleCmd`, `SketchRectTwoPointCenterCmd` → `SketchTwoPointCenRectangleCmd`, `SketchFinishSketchCmd` → `Finish2dSketchCmd`, `PartSketch2dCmd` → `PartNewSketchCmd`, `AssemblyConstraintCmd` → `AssemblyInsertConstraintCmd`, `AssemblyJointCmd` → `AssemblyJointComponentCmd`, `DrawingHoleThreadNoteCmd` → `DrawingHoleThreadNotesCmd`, `DrawingBendNoteCmd` → `DrawingBendNotesCmd`), plus status-bar notices when a gesture command is disabled in the active document.
