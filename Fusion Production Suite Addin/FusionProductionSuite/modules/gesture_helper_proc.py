@@ -178,6 +178,8 @@ _user32.UnhookWindowsHookEx.argtypes = [HHOOK]
 _user32.UnhookWindowsHookEx.restype = wintypes.BOOL
 _user32.GetForegroundWindow.argtypes = []
 _user32.GetForegroundWindow.restype = wintypes.HWND
+_user32.IsIconic.argtypes = [wintypes.HWND]
+_user32.IsIconic.restype = wintypes.BOOL
 _user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 _user32.GetWindowTextW.restype = ctypes.c_int
 _user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
@@ -976,10 +978,10 @@ def main() -> None:
 
         def is_fusion_foreground() -> int:
             hwnd = _user32.GetForegroundWindow()
-            if not hwnd:
+            if not hwnd or _user32.IsIconic(hwnd):
                 return 0
             # Primary check: foreground window belongs to the actual Fusion360.exe parent process
-            # (never matches our own python.exe customizer or browser tabs, and works regardless of window title!)
+            # (never matches Notepad, browsers, or our own python.exe customizer!)
             if parent_pid > 0:
                 fg_pid = wintypes.DWORD(0)
                 _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(fg_pid))
@@ -999,19 +1001,31 @@ def main() -> None:
 
         def is_text_input_focused(fg_hwnd: int) -> bool:
             try:
-                tid = _user32.GetWindowThreadProcessId(fg_hwnd, None)
-                if not tid:
-                    return False
                 gti = GUITHREADINFO()
                 gti.cbSize = ctypes.sizeof(GUITHREADINFO)
-                if _user32.GetGUIThreadInfo(tid, ctypes.byref(gti)) and gti.hwndFocus:
+                if not _user32.GetGUIThreadInfo(0, ctypes.byref(gti)):
+                    return True
+                if parent_pid > 0 and gti.hwndActive:
+                    apid = wintypes.DWORD(0)
+                    _user32.GetWindowThreadProcessId(gti.hwndActive, ctypes.byref(apid))
+                    if int(apid.value) != int(parent_pid):
+                        return True
+                # Any active blinking caret means the user is typing in a text/search box
+                if gti.hwndCaret:
+                    return True
+                if gti.hwndFocus:
+                    if parent_pid > 0:
+                        fpid = wintypes.DWORD(0)
+                        _user32.GetWindowThreadProcessId(gti.hwndFocus, ctypes.byref(fpid))
+                        if int(fpid.value) != int(parent_pid):
+                            return True
                     cbuf = ctypes.create_unicode_buffer(128)
                     _user32.GetClassNameW(gti.hwndFocus, cbuf, 128)
                     cname = cbuf.value.lower()
-                    if any(t in cname for t in ("edit", "combobox", "textbox", "scintilla")):
+                    if any(t in cname for t in ("edit", "combobox", "textbox", "scintilla", "richedit", "chrome")):
                         return True
             except Exception:
-                pass
+                return True
             return False
 
         def is_fusion_viewport(pt: wintypes.POINT) -> bool:
