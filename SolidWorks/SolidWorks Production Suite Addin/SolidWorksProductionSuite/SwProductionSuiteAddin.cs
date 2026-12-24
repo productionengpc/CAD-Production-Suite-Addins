@@ -26,9 +26,9 @@ namespace SolidWorksProductionSuite
         private const string AddinDescription = "Unified SOLIDWORKS Design & Production Suite: Laser DXF + Etch Mark, Bend Setup, DFM & PEM Audit, Drawing QC, Bulk Properties, ECO Diff, Production BOM, 2D Nesting, Weldment Kit, Press-Brake Plan, Barcode Travelers, Packing CG & One-Click Release Pack.";
         private const int CmdGroupId = 17840;
 
-        private dynamic _swApp;
-        private dynamic _cmdMgr;
-        private dynamic _taskPaneView;
+        private object _swApp;
+        private object _cmdMgr;
+        private object _taskPaneView;
         private SwTaskPaneControl _taskPaneControl;
         private int _cookie;
 
@@ -109,8 +109,15 @@ namespace SolidWorksProductionSuite
             {
                 _swApp = ThisSW;
                 _cookie = Cookie;
-                _swApp.SetAddinCallbackInfo2(0L, this, _cookie);
-                _cmdMgr = _swApp.GetCommandManager(_cookie);
+                try
+                {
+                    SwCom.Call(_swApp, "SetAddinCallbackInfo2", 0L, this, _cookie);
+                }
+                catch
+                {
+                    SwCom.Call(_swApp, "SetAddinCallbackInfo2", 0, this, _cookie);
+                }
+                _cmdMgr = SwCom.Call(_swApp, "GetCommandManager", _cookie);
 
                 try
                 {
@@ -139,13 +146,13 @@ namespace SolidWorksProductionSuite
             {
                 if (_cmdMgr != null)
                 {
-                    try { _cmdMgr.RemoveCommandGroup2(CmdGroupId, false); } catch { }
+                    try { SwCom.Call(_cmdMgr, "RemoveCommandGroup2", CmdGroupId, false); } catch { }
                     Marshal.ReleaseComObject(_cmdMgr);
                     _cmdMgr = null;
                 }
                 if (_taskPaneView != null)
                 {
-                    try { _taskPaneView.DeleteView(); } catch { }
+                    try { SwCom.Call(_taskPaneView, "DeleteView"); } catch { }
                     Marshal.ReleaseComObject(_taskPaneView);
                     _taskPaneView = null;
                 }
@@ -174,17 +181,18 @@ namespace SolidWorksProductionSuite
         // =====================================================================
         private void AddCommandManagerTab()
         {
+            if (_cmdMgr == null) return;
             string[] iconStrips = SuiteIcons.EnsureCommandManagerIconStrips();
             string[] mainIcons = SuiteIcons.EnsureMainIcons();
 
-            int errs = 0;
-            dynamic grp = _cmdMgr.CreateCommandGroup2(CmdGroupId, "Design & Production", "Design & Production Engineering Suite", "", -1, true, ref errs);
+            object[] cgArgs = { CmdGroupId, "Design & Production", "Design & Production Engineering Suite", "", -1, true, 0 };
+            object grp = SwCom.CallRef(_cmdMgr, "CreateCommandGroup2", cgArgs, 6);
             if (grp == null) return;
 
             try
             {
-                grp.IconList = iconStrips;
-                grp.MainIconList = mainIcons;
+                SwCom.Set(grp, "IconList", iconStrips);
+                SwCom.Set(grp, "MainIconList", mainIcons);
             }
             catch (Exception ex)
             {
@@ -215,35 +223,38 @@ namespace SolidWorksProductionSuite
             for (int i = 0; i < items.Length; i++)
             {
                 var it = items[i];
-                int idx = (int)grp.AddCommandItem2(it.Item1, -1, it.Item3, it.Item1, it.Item2, it.Item4, it.Item5, i + 1, itemType);
+                int idx = Convert.ToInt32(SwCom.Call(grp, "AddCommandItem2", it.Item1, -1, it.Item3, it.Item1, it.Item2, it.Item4, it.Item5, i + 1, itemType));
                 cmdIds[i] = idx;
             }
 
-            grp.HasToolbar = true;
-            grp.HasMenu = true;
-            grp.Activate();
+            SwCom.Set(grp, "HasToolbar", true);
+            SwCom.Set(grp, "HasMenu", true);
+            SwCom.Call(grp, "Activate");
 
             int[] docTypes = { SwConst.swDocPART, SwConst.swDocASSEMBLY, SwConst.swDocDRAWING };
             foreach (int dt in docTypes)
             {
                 try
                 {
-                    dynamic tab = _cmdMgr.GetCommandTab(dt, "Design & Production");
-                    if (tab != null) _cmdMgr.RemoveCommandTab(tab);
-                    tab = _cmdMgr.AddCommandTab(dt, "Design & Production");
+                    object tab = SwCom.Call(_cmdMgr, "GetCommandTab", dt, "Design & Production");
+                    if (tab != null) SwCom.Call(_cmdMgr, "RemoveCommandTab", tab);
+                    tab = SwCom.Call(_cmdMgr, "AddCommandTab", dt, "Design & Production");
                     if (tab == null) continue;
 
-                    dynamic box = tab.AddCommandTabBox();
+                    object box = SwCom.Call(tab, "AddCommandTabBox");
                     int[] ids = new int[items.Length];
                     int[] styles = new int[items.Length];
                     for (int i = 0; i < items.Length; i++)
                     {
-                        ids[i] = (int)grp.CommandID[cmdIds[i]];
+                        ids[i] = Convert.ToInt32(SwCom.GetIndexed(grp, "CommandID", cmdIds[i]));
                         styles[i] = SwConst.swCommandTabButton_TextBelow | SwConst.swCommandTabButton_NoFlyout;
                     }
-                    box.AddCommands(ids, styles);
+                    SwCom.Call(box, "AddCommands", ids, styles);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    SuiteLogger.Warn($"CommandTab setup warning for docType {dt}: {ex.Message}");
+                }
             }
         }
 
@@ -254,16 +265,16 @@ namespace SolidWorksProductionSuite
                 string[] mainIcons = SuiteIcons.EnsureMainIcons();
                 try
                 {
-                    _taskPaneView = _swApp.CreateTaskpaneView3(mainIcons, "Design & Production Suite");
+                    _taskPaneView = SwCom.Call(_swApp, "CreateTaskpaneView3", mainIcons, "Design & Production Suite");
                 }
                 catch
                 {
                     string icon = SuiteIcons.EnsureMainIcon(20);
-                    _taskPaneView = _swApp.CreateTaskpaneView2(icon, "Design & Production Suite");
+                    _taskPaneView = SwCom.Call(_swApp, "CreateTaskpaneView2", icon, "Design & Production Suite");
                 }
                 if (_taskPaneView == null) return;
                 _taskPaneControl = new SwTaskPaneControl(this);
-                _taskPaneView.DisplayWindowFromHandlex64(_taskPaneControl.Handle.ToInt64());
+                SwCom.Call(_taskPaneView, "DisplayWindowFromHandlex64", _taskPaneControl.Handle.ToInt64());
             }
             catch (Exception ex)
             {
@@ -275,16 +286,21 @@ namespace SolidWorksProductionSuite
         //  ENABLE CALLBACKS
         // =====================================================================
         public int EnableAlways() => 1;
-        public int EnableDocOpen() => (_swApp != null && _swApp.ActiveDoc != null) ? 1 : 0;
+        public int EnableDocOpen()
+        {
+            try { return (_swApp != null && SwCom.Get(_swApp, "ActiveDoc") != null) ? 1 : 0; }
+            catch { return 0; }
+        }
 
         private string GetActiveDocName()
         {
             try
             {
-                dynamic doc = _swApp?.ActiveDoc;
+                object doc = _swApp != null ? SwCom.Get(_swApp, "ActiveDoc") : null;
                 if (doc == null) return "SOLIDWORKS_Model";
-                string p = (string)(doc.GetPathName() ?? "");
-                return SuiteHelper.SanitizeFileName(!string.IsNullOrWhiteSpace(p) ? Path.GetFileNameWithoutExtension(p) : (string)(doc.GetTitle() ?? "Model"));
+                string p = Convert.ToString(SwCom.Call(doc, "GetPathName")) ?? "";
+                string title = Convert.ToString(SwCom.Call(doc, "GetTitle")) ?? "Model";
+                return SuiteHelper.SanitizeFileName(!string.IsNullOrWhiteSpace(p) ? Path.GetFileNameWithoutExtension(p) : title);
             }
             catch { return "SOLIDWORKS_Model"; }
         }

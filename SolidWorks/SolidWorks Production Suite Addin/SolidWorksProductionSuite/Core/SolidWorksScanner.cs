@@ -2,31 +2,25 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 
 namespace SolidWorksProductionSuite.Core
 {
     /// <summary>
-    /// Late-bound SOLIDWORKS COM scanner: extracts Part / Assembly / Sheet Metal / Weldment /
-    /// Custom Property / Mass / Bend / Hole data cleanly across SOLIDWORKS 2020-2026.
+    /// Late-bound SOLIDWORKS COM scanner using SwCom (Type.InvokeMember / IDispatch::GetIDsOfNames)
+    /// so it works cleanly across SOLIDWORKS 2020-2026 without IDispatch::GetTypeInfo() errors.
     /// </summary>
     public static class SolidWorksScanner
     {
         /// <summary>
         /// Invokes SOLIDWORKS COM IModelDoc2::GetType() via IDispatch (BindingFlags.InvokeMethod)
-        /// because calling doc.GetType() on C# dynamic resolves to System.Object.GetType().
+        /// instead of System.Object.GetType().
         /// </summary>
         public static int GetSwDocType(object swModelDoc)
         {
             if (swModelDoc == null) return SwConst.swDocNONE;
             try
             {
-                object raw = swModelDoc.GetType().InvokeMember(
-                    "GetType",
-                    BindingFlags.InvokeMethod,
-                    null,
-                    swModelDoc,
-                    null);
+                object raw = SwCom.Call(swModelDoc, "GetType");
                 if (raw is int i) return i;
                 if (raw != null && !(raw is Type)) return Convert.ToInt32(raw);
             }
@@ -36,14 +30,13 @@ namespace SolidWorksProductionSuite.Core
 
         public static List<SwComponentRecord> ScanActiveDocument(object swAppObj, SuiteSettings settings)
         {
-            dynamic swApp = swAppObj;
             var result = new List<SwComponentRecord>();
-            if (swApp == null) return result;
+            if (swAppObj == null) return result;
 
-            dynamic doc = swApp.ActiveDoc;
+            object doc = SwCom.Get(swAppObj, "ActiveDoc");
             if (doc == null) return result;
 
-            int docType = GetSwDocType((object)doc);
+            int docType = GetSwDocType(doc);
             if (docType == SwConst.swDocPART)
             {
                 SwComponentRecord rec = InspectPartDoc(doc, 1, settings);
@@ -53,23 +46,24 @@ namespace SolidWorksProductionSuite.Core
             {
                 var map = new Dictionary<string, SwComponentRecord>(StringComparer.OrdinalIgnoreCase);
                 object[] comps = null;
-                try { comps = (object[])doc.GetComponents(false); } catch { }
+                try { comps = SwCom.Call(doc, "GetComponents", false) as object[]; } catch { }
                 if (comps != null)
                 {
-                    foreach (object obj in comps)
+                    foreach (object comp in comps)
                     {
                         try
                         {
-                            dynamic comp = obj;
-                            int sup = (int)comp.GetSuppression2();
+                            if (comp == null) continue;
+                            int sup = Convert.ToInt32(SwCom.Call(comp, "GetSuppression2"));
                             if (sup == SwConst.swComponentSuppressed) continue;
 
-                            dynamic model = comp.GetModelDoc2();
+                            object model = SwCom.Call(comp, "GetModelDoc2");
                             if (model == null) continue;
-                            if (GetSwDocType((object)model) != SwConst.swDocPART) continue;
+                            if (GetSwDocType(model) != SwConst.swDocPART) continue;
 
-                            string path = (string)(model.GetPathName() ?? "");
-                            string cfg = (string)(comp.ReferencedConfiguration ?? "Default");
+                            string path = Convert.ToString(SwCom.Call(model, "GetPathName")) ?? "";
+                            string cfg = Convert.ToString(SwCom.Get(comp, "ReferencedConfiguration"));
+                            if (string.IsNullOrWhiteSpace(cfg)) cfg = "Default";
                             string key = $"{path}|{cfg}";
 
                             if (map.TryGetValue(key, out SwComponentRecord existing))
@@ -90,12 +84,12 @@ namespace SolidWorksProductionSuite.Core
             return result;
         }
 
-        public static SwComponentRecord InspectPartDoc(dynamic partDoc, int qty, SuiteSettings settings, string configOverride = null)
+        public static SwComponentRecord InspectPartDoc(object partDoc, int qty, SuiteSettings settings, string configOverride = null)
         {
             string path = "";
-            try { path = (string)(partDoc.GetPathName() ?? ""); } catch { }
+            try { path = Convert.ToString(SwCom.Call(partDoc, "GetPathName")) ?? ""; } catch { }
             string title = "";
-            try { title = (string)(partDoc.GetTitle() ?? "Part"); } catch { }
+            try { title = Convert.ToString(SwCom.Call(partDoc, "GetTitle")) ?? "Part"; } catch { }
             string baseName = !string.IsNullOrWhiteSpace(path)
                 ? Path.GetFileNameWithoutExtension(path)
                 : Path.GetFileNameWithoutExtension(title);
@@ -103,7 +97,13 @@ namespace SolidWorksProductionSuite.Core
             string cfg = configOverride;
             if (string.IsNullOrWhiteSpace(cfg))
             {
-                try { cfg = (string)(partDoc.ConfigurationManager?.ActiveConfiguration?.Name ?? "Default"); }
+                try
+                {
+                    object cfgMgr = SwCom.Get(partDoc, "ConfigurationManager");
+                    object actCfg = cfgMgr != null ? SwCom.Get(cfgMgr, "ActiveConfiguration") : null;
+                    cfg = actCfg != null ? Convert.ToString(SwCom.Get(actCfg, "Name")) : "Default";
+                    if (string.IsNullOrWhiteSpace(cfg)) cfg = "Default";
+                }
                 catch { cfg = "Default"; }
             }
 
@@ -122,7 +122,8 @@ namespace SolidWorksProductionSuite.Core
             // Material
             try
             {
-                string mat = (string)(partDoc.GetMaterialPropertyName2(cfg, out string _) ?? "");
+                object[] matArgs = { cfg, "" };
+                string mat = Convert.ToString(SwCom.CallRef(partDoc, "GetMaterialPropertyName2", matArgs, 1)) ?? "";
                 if (!string.IsNullOrWhiteSpace(mat)) rec.Material = mat;
             }
             catch { }
@@ -130,12 +131,12 @@ namespace SolidWorksProductionSuite.Core
             // Mass & Surface Area (SOLIDWORKS units: kg, m^2, meters)
             try
             {
-                dynamic ext = partDoc.Extension;
-                dynamic mp = ext.CreateMassProperty2();
+                object ext = SwCom.Get(partDoc, "Extension");
+                object mp = ext != null ? SwCom.Call(ext, "CreateMassProperty2") : null;
                 if (mp != null)
                 {
-                    rec.MassKg = Convert.ToDouble(mp.Mass);
-                    rec.SurfaceAreaSqm = Convert.ToDouble(mp.SurfaceArea);
+                    rec.MassKg = Convert.ToDouble(SwCom.Get(mp, "Mass"));
+                    rec.SurfaceAreaSqm = Convert.ToDouble(SwCom.Get(mp, "SurfaceArea"));
                 }
             }
             catch { }
@@ -143,7 +144,7 @@ namespace SolidWorksProductionSuite.Core
             // Bounding Box (meters -> mm)
             try
             {
-                double[] box = (double[])partDoc.GetPartBox(true);
+                double[] box = SwCom.Call(partDoc, "GetPartBox", true) as double[];
                 if (box != null && box.Length >= 6)
                 {
                     double dx = Math.Abs(box[3] - box[0]) * 1000.0;
@@ -161,25 +162,25 @@ namespace SolidWorksProductionSuite.Core
             // Traverse feature tree for SheetMetal, FlatPattern, Bends, Holes, Weldment Cut-List
             try
             {
-                dynamic feat = partDoc.FirstFeature();
+                object feat = SwCom.Call(partDoc, "FirstFeature");
                 int bendIdx = 1;
                 while (feat != null)
                 {
                     string ftype = "";
                     string fname = "";
-                    try { ftype = (string)(feat.GetTypeName2() ?? ""); } catch { }
-                    try { fname = (string)(feat.Name ?? ""); } catch { }
+                    try { ftype = Convert.ToString(SwCom.Call(feat, "GetTypeName2")) ?? ""; } catch { }
+                    try { fname = Convert.ToString(SwCom.Get(feat, "Name")) ?? ""; } catch { }
 
                     if (ftype.Equals("SheetMetal", StringComparison.OrdinalIgnoreCase))
                     {
                         rec.IsSheetMetal = true;
                         try
                         {
-                            dynamic smd = feat.GetDefinition();
+                            object smd = SwCom.Call(feat, "GetDefinition");
                             if (smd != null)
                             {
-                                rec.ThicknessMm = Convert.ToDouble(smd.Thickness) * 1000.0;
-                                try { rec.KFactor = Convert.ToDouble(smd.KFactor); } catch { }
+                                rec.ThicknessMm = Convert.ToDouble(SwCom.Get(smd, "Thickness")) * 1000.0;
+                                try { rec.KFactor = Convert.ToDouble(SwCom.Get(smd, "KFactor")); } catch { }
                             }
                         }
                         catch { }
@@ -196,11 +197,11 @@ namespace SolidWorksProductionSuite.Core
                         double rad = Math.Max(1.0, rec.ThicknessMm);
                         try
                         {
-                            dynamic bd = feat.GetDefinition();
+                            object bd = SwCom.Call(feat, "GetDefinition");
                             if (bd != null)
                             {
-                                try { rad = Convert.ToDouble(bd.BendRadius) * 1000.0; } catch { }
-                                try { ang = Convert.ToDouble(bd.BendAngle) * (180.0 / Math.PI); } catch { }
+                                try { rad = Convert.ToDouble(SwCom.Get(bd, "BendRadius")) * 1000.0; } catch { }
+                                try { ang = Convert.ToDouble(SwCom.Get(bd, "BendAngle")) * (180.0 / Math.PI); } catch { }
                             }
                         }
                         catch { }
@@ -221,8 +222,8 @@ namespace SolidWorksProductionSuite.Core
                         double dia = 6.6;
                         try
                         {
-                            dynamic hd = feat.GetDefinition();
-                            if (hd != null) dia = Convert.ToDouble(hd.Diameter) * 1000.0;
+                            object hd = SwCom.Call(feat, "GetDefinition");
+                            if (hd != null) dia = Convert.ToDouble(SwCom.Get(hd, "Diameter")) * 1000.0;
                         }
                         catch { }
                         if (dia > 0.1)
@@ -232,7 +233,7 @@ namespace SolidWorksProductionSuite.Core
                     {
                         try
                         {
-                            dynamic cpm = feat.CustomPropertyManager;
+                            object cpm = SwCom.Get(feat, "CustomPropertyManager");
                             if (cpm != null)
                             {
                                 string len = GetCpmVal(cpm, "LENGTH");
@@ -253,7 +254,7 @@ namespace SolidWorksProductionSuite.Core
                         catch { }
                     }
 
-                    feat = feat.GetNextFeature();
+                    feat = SwCom.Call(feat, "GetNextFeature");
                 }
             }
             catch { }
@@ -272,13 +273,18 @@ namespace SolidWorksProductionSuite.Core
             return rec;
         }
 
-        public static string ReadProp(dynamic doc, string cfg, params string[] names)
+        public static string ReadProp(object doc, string cfg, params string[] names)
         {
+            if (doc == null) return null;
+            object ext = null;
+            try { ext = SwCom.Get(doc, "Extension"); } catch { return null; }
+            if (ext == null) return null;
+
             foreach (string scope in new[] { cfg ?? "", "" })
             {
                 try
                 {
-                    dynamic cpm = doc.Extension.CustomPropertyManager[scope];
+                    object cpm = SwCom.GetIndexed(ext, "CustomPropertyManager", scope);
                     if (cpm == null) continue;
                     foreach (string n in names)
                     {
@@ -291,27 +297,29 @@ namespace SolidWorksProductionSuite.Core
             return null;
         }
 
-        public static void WriteProp(dynamic doc, string cfg, string name, string value)
+        public static void WriteProp(object doc, string cfg, string name, string value)
         {
+            if (doc == null) return;
             try
             {
-                dynamic cpm = doc.Extension.CustomPropertyManager[cfg ?? ""];
+                object ext = SwCom.Get(doc, "Extension");
+                object cpm = ext != null ? SwCom.GetIndexed(ext, "CustomPropertyManager", cfg ?? "") : null;
                 if (cpm != null)
                 {
-                    cpm.Add3(name, SwConst.swCustomInfoText, value ?? "", SwConst.swCustomPropertyDeleteAndAdd);
+                    SwCom.Call(cpm, "Add3", name, SwConst.swCustomInfoText, value ?? "", SwConst.swCustomPropertyDeleteAndAdd);
                 }
             }
             catch { }
         }
 
-        private static string GetCpmVal(dynamic cpm, string propName)
+        private static string GetCpmVal(object cpm, string propName)
         {
             try
             {
-                string val = "";
-                string resolved = "";
-                bool wasRes = false;
-                cpm.Get5(propName, false, out val, out resolved, out wasRes);
+                object[] args = { propName, false, "", "", false };
+                SwCom.CallRef(cpm, "Get5", args, 2, 3, 4);
+                string resolved = Convert.ToString(args[3]);
+                string val = Convert.ToString(args[2]);
                 if (!string.IsNullOrWhiteSpace(resolved)) return resolved;
                 if (!string.IsNullOrWhiteSpace(val)) return val;
             }

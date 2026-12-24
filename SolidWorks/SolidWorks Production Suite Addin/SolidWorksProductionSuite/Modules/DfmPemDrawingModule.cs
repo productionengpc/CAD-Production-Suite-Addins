@@ -142,17 +142,16 @@ namespace SolidWorksProductionSuite.Modules
 
         public static List<AuditFinding> RunDrawingQcAudit(object swAppObj)
         {
-            dynamic swApp = swAppObj;
             var findings = new List<AuditFinding>();
-            if (swApp == null) return findings;
-            dynamic doc = swApp.ActiveDoc;
-            if (doc == null || SolidWorksScanner.GetSwDocType((object)doc) != SwConst.swDocDRAWING)
+            if (swAppObj == null) return findings;
+            object doc = SwCom.Get(swAppObj, "ActiveDoc");
+            if (doc == null || SolidWorksScanner.GetSwDocType(doc) != SwConst.swDocDRAWING)
             {
                 findings.Add(new AuditFinding { Severity = "WARNING", PartNumber = "Drawing", Rule = "Active Document", Detail = "Active SOLIDWORKS document is not a Drawing (.SLDDRW).", Recommendation = "Open a .SLDDRW drawing before running Drawing QC Auditor." });
                 return findings;
             }
 
-            string title = (string)(doc.GetTitle() ?? "Drawing");
+            string title = Convert.ToString(SwCom.Call(doc, "GetTitle")) ?? "Drawing";
             foreach (string prop in new[] { "PartNo", "Description", "Revision", "Material" })
             {
                 string val = SolidWorksScanner.ReadProp(doc, "", prop);
@@ -163,8 +162,9 @@ namespace SolidWorksProductionSuite.Modules
             // Check active drawing font standard (Barlow compliance)
             try
             {
-                dynamic tf = doc.Extension.GetUserPreferenceTextFormat(0, 0); // swDetailingNoteTextFormat
-                string fontName = (string)(tf?.TypeFaceName ?? "");
+                object ext = SwCom.Get(doc, "Extension");
+                object tf = ext != null ? SwCom.Call(ext, "GetUserPreferenceTextFormat", 0, 0) : null; // swDetailingNoteTextFormat
+                string fontName = tf != null ? (Convert.ToString(SwCom.Get(tf, "TypeFaceName")) ?? "") : "";
                 if (!string.IsNullOrWhiteSpace(fontName) && fontName.IndexOf("Barlow", StringComparison.OrdinalIgnoreCase) < 0)
                 {
                     findings.Add(new AuditFinding { Severity = "WARNING", PartNumber = title, Rule = "Barlow Font Compliance", Detail = $"Drawing note text format uses '{fontName}' instead of Barlow.", Recommendation = "Switch Document Properties -> Annotations Font to Barlow." });

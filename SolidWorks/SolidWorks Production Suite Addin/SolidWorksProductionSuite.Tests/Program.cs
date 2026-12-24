@@ -90,6 +90,25 @@ namespace SolidWorksProductionSuite.Tests
             Assert(SolidWorksScanner.GetSwDocType(null) == SwConst.swDocNONE, "GetSwDocType(null) must return swDocNONE");
             Assert(SolidWorksScanner.GetSwDocType(new object()) == SwConst.swDocNONE, "GetSwDocType on plain object must not throw");
 
+            // Verify SwCom late-binding works on a real Windows COM IDispatch object without C# dynamic
+            Type dictType = Type.GetTypeFromProgID("Scripting.Dictionary");
+            if (dictType != null)
+            {
+                object dict = Activator.CreateInstance(dictType);
+                try
+                {
+                    SwCom.Set(dict, "CompareMode", 1);
+                    Assert(Convert.ToInt32(SwCom.Get(dict, "CompareMode")) == 1, "SwCom.Set(CompareMode) failed on COM object");
+                    SwCom.Call(dict, "Add", "k1", 42);
+                    Assert(Convert.ToInt32(SwCom.Get(dict, "Count")) == 1, "SwCom.Get(Count) failed on COM object");
+                    Assert(Convert.ToInt32(SwCom.GetIndexed(dict, "Item", "k1")) == 42, "SwCom.GetIndexed(Item) failed on COM object");
+                }
+                finally
+                {
+                    Marshal.ReleaseComObject(dict);
+                }
+            }
+
             var addin = typeof(SwProductionSuiteAddin);
             var comVis = (ComVisibleAttribute)Attribute.GetCustomAttribute(addin, typeof(ComVisibleAttribute));
             Assert(comVis != null && comVis.Value, "SwProductionSuiteAddin must be ComVisible(true)");
