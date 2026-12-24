@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- **Fusion Keyboard Shortcuts & S-Key Capture (`gesture_editor_proc.py`, `gesture_helper_proc.py`, `sw_gestures_fusion.py`):**
+  - Fixed Windows Tkinter NumLock bug where `event.state & 0x0008` (NumLock) was misinterpreted as `Alt`, causing single-key bindings (like `S` or `V`) to be saved as `Alt+S` / `Alt+V` and never match in Fusion; key capture now reads real hardware Ctrl/Shift/Alt via Win32 `GetAsyncKeyState`.
+  - Fixed foreground detection in `gesture_helper_proc.py` to match Fusion's actual `parent_pid` (`Fusion360.exe`) instead of window title substring, preventing stuck pause states and ensuring shortcuts work regardless of document window title while ignoring Save/Open dialogs and the customizer window.
+  - Added `LLKHF_ALTDOWN` (`info.flags & 0x20`) and left/right modifier detection in `WH_KEYBOARD_LL` so `Alt+` shortcuts also trigger reliably.
+  - Added curated Design-workspace `ShowHide` (`VisibilityToggleCmd`), `PressPull`, `Hole`, `Shell`, and `DirectEdit` aliases and demoted non-Design (`Publisher`/`Sim`/`CAM`/`Electron`) commands so Design commands appear first in search.
+
 ### Added
 - **Manual G-Code Studio (`Manual G Code Suite`, v1.2.0):** Built a standalone, local-first Python + PySide6 Windows desktop CNC training, macro IDE, and simulation suite styled with **Barlow** typography for transitioning from Autodesk Fusion CAM to hand-written Fanuc ISO, Haas NGC, and Tormach 1100MX (PathPilot) G-code:
   - **14 Integrated Modules:** Dashboard, 6-Level Learning Center with quizzes, 3-Axis Milling & 2-Axis Turning Workbenches, Industrial G-Code Editor IDE, Live 2D QPainter Backplot + Interpreted 3D NumPy/Matplotlib Stock Removal, Macro Programming Studio (Fanuc Custom Macro B, Haas, PathPilot O-words, 14 parametric projects, variable watch, execution trace, step-through breakpoints), Fusion-to-Manual 3-way comparator & `.NC` decoder, Blueprint Drawing Challenges with geometry grading, EV Production Program Library, Program A vs B Cycle-Time Optimizer, Machining Calculators (`G21`/`G20`), Searchable G/M/Macro Reference, and Controller Settings.
