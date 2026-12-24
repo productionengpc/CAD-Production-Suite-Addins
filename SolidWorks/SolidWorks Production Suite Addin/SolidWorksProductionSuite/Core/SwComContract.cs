@@ -10,13 +10,11 @@ namespace SolidWorksProductionSuite.Core
     /// </summary>
     [ComImport]
     [Guid("DA306A0D-EAC5-4406-8610-B1DA805D9270")]
-    [InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface ISwAddin
     {
-        [DispId(1)]
-        bool ConnectToSW([MarshalAs(UnmanagedType.IDispatch)] object ThisSW, int Cookie);
+        bool ConnectToSW([In, MarshalAs(UnmanagedType.IDispatch)] object ThisSW, [In] int Cookie);
 
-        [DispId(2)]
         bool DisconnectFromSW();
     }
 
@@ -37,11 +35,11 @@ namespace SolidWorksProductionSuite.Core
 
         // swCommandTabButtonTextDisplay_e
         public const int swCommandTabButton_NoText = 1;
-        public const int swCommandTabButton_TextHorizontal = 2;
-        public const int swCommandTabButton_TextBelow = 4;
+        public const int swCommandTabButton_TextBelow = 2;
+        public const int swCommandTabButton_TextHorizontal = 4;
 
         // swCommandTabButtonFlyoutStyle_e
-        public const int swCommandTabButton_NoFlyout = 1;
+        public const int swCommandTabButton_NoFlyout = 8;
 
         // swComponentSuppressionState_e
         public const int swComponentSuppressed = 0;
@@ -63,9 +61,9 @@ namespace SolidWorksProductionSuite.Core
         public const int swExportFlatPattern_GeometryAndBends = 1 | 4;
 
         // swMessageBoxIcon_e / swMessageBoxBtn_e
-        public const int swMbInformation = 2;
         public const int swMbWarning = 1;
-        public const int swMbStop = 3;
+        public const int swMbInformation = 2;
+        public const int swMbStop = 4;
         public const int swMbOk = 2;
     }
 }

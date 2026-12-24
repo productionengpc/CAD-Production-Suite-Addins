@@ -146,7 +146,7 @@ namespace SolidWorksProductionSuite.Modules
             var findings = new List<AuditFinding>();
             if (swApp == null) return findings;
             dynamic doc = swApp.ActiveDoc;
-            if (doc == null || (int)doc.GetType() != SwConst.swDocDRAWING)
+            if (doc == null || SolidWorksScanner.GetSwDocType((object)doc) != SwConst.swDocDRAWING)
             {
                 findings.Add(new AuditFinding { Severity = "WARNING", PartNumber = "Drawing", Rule = "Active Document", Detail = "Active SOLIDWORKS document is not a Drawing (.SLDDRW).", Recommendation = "Open a .SLDDRW drawing before running Drawing QC Auditor." });
                 return findings;

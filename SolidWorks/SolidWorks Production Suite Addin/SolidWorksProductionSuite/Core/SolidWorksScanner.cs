@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 
 namespace SolidWorksProductionSuite.Core
 {
@@ -11,6 +12,28 @@ namespace SolidWorksProductionSuite.Core
     /// </summary>
     public static class SolidWorksScanner
     {
+        /// <summary>
+        /// Invokes SOLIDWORKS COM IModelDoc2::GetType() via IDispatch (BindingFlags.InvokeMethod)
+        /// because calling doc.GetType() on C# dynamic resolves to System.Object.GetType().
+        /// </summary>
+        public static int GetSwDocType(object swModelDoc)
+        {
+            if (swModelDoc == null) return SwConst.swDocNONE;
+            try
+            {
+                object raw = swModelDoc.GetType().InvokeMember(
+                    "GetType",
+                    BindingFlags.InvokeMethod,
+                    null,
+                    swModelDoc,
+                    null);
+                if (raw is int i) return i;
+                if (raw != null && !(raw is Type)) return Convert.ToInt32(raw);
+            }
+            catch { }
+            return SwConst.swDocNONE;
+        }
+
         public static List<SwComponentRecord> ScanActiveDocument(object swAppObj, SuiteSettings settings)
         {
             dynamic swApp = swAppObj;
@@ -20,7 +43,7 @@ namespace SolidWorksProductionSuite.Core
             dynamic doc = swApp.ActiveDoc;
             if (doc == null) return result;
 
-            int docType = (int)doc.GetType();
+            int docType = GetSwDocType((object)doc);
             if (docType == SwConst.swDocPART)
             {
                 SwComponentRecord rec = InspectPartDoc(doc, 1, settings);
@@ -43,7 +66,7 @@ namespace SolidWorksProductionSuite.Core
 
                             dynamic model = comp.GetModelDoc2();
                             if (model == null) continue;
-                            if ((int)model.GetType() != SwConst.swDocPART) continue;
+                            if (GetSwDocType((object)model) != SwConst.swDocPART) continue;
 
                             string path = (string)(model.GetPathName() ?? "");
                             string cfg = (string)(comp.ReferencedConfiguration ?? "Default");
