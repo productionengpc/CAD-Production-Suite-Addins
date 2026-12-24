@@ -116,6 +116,10 @@ public sealed class MouseKeyboardHookService : IDisposable
     private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
     [DllImport("user32.dll")]
@@ -139,6 +143,7 @@ public sealed class MouseKeyboardHookService : IDisposable
     private readonly Inventor.Application _app;
     private readonly IntPtr _inventorMainHwnd;
     private readonly uint _inventorThreadId;
+    private readonly uint _inventorPid;
     private readonly Control _uiInvoker;
     private readonly GestureWheelOverlayForm _wheelOverlay;
 
@@ -164,7 +169,8 @@ public sealed class MouseKeyboardHookService : IDisposable
         _app = app;
         _profile = profile;
         _inventorMainHwnd = (IntPtr)app.MainFrameHWND;
-        _inventorThreadId = GetWindowThreadProcessId(_inventorMainHwnd, out _);
+        _inventorThreadId = GetWindowThreadProcessId(_inventorMainHwnd, out _inventorPid);
+        if (_inventorPid == 0) _inventorPid = (uint)Process.GetCurrentProcess().Id;
 
         // Hidden WinForms control created on Inventor's main UI thread for thread-safe BeginInvoke marshaling
         _uiInvoker = new Control();
@@ -300,10 +306,14 @@ public sealed class MouseKeyboardHookService : IDisposable
                 if (IsInventorMainWindowForeground() && !IsTextInputFocused())
                 {
                     KbdLlHookStruct k = Marshal.PtrToStructure<KbdLlHookStruct>(lParam);
+                    if (k.dwExtraInfo == SyntheticTag)
+                        return CallNextHookEx(_keyboardHook, nCode, wParam, lParam);
+
                     Keys key = (Keys)k.vkCode;
                     if (!IsModifierKey(key))
                     {
-                        string combo = BuildKeyComboString(key, IsCtrlDown(), IsShiftDown(), IsAltDown());
+                        bool altDown = ((k.flags & 0x20) != 0) || IsAltDown();
+                        string combo = BuildKeyComboString(key, IsCtrlDown(), IsShiftDown(), altDown);
 
                         // 1. Check SolidWorks S-Key Quick Bar trigger
                         if (_profile.EnableSKeyBar &&
@@ -322,6 +332,7 @@ public sealed class MouseKeyboardHookService : IDisposable
                             if (match is not null && !string.IsNullOrWhiteSpace(match.CommandInternalName))
                             {
                                 string cmd = match.CommandInternalName;
+                                string usedCombo = combo;
                                 bool ctxSpecific = match.ContextSpecific;
                                 GestureContext reqCtx = match.Context;
 
@@ -329,7 +340,10 @@ public sealed class MouseKeyboardHookService : IDisposable
                                 {
                                     if (!ctxSpecific || InventorCommandCatalog.DetectCurrentContext(_app) == reqCtx)
                                     {
-                                        InventorCommandCatalog.TryExecuteCommand(_app, cmd, out _);
+                                        if (!InventorCommandCatalog.TryExecuteCommand(_app, cmd, out string? err) && !string.IsNullOrWhiteSpace(err))
+                                        {
+                                            try { _app.StatusBarText = $"[Shortcut {usedCombo}] {err}"; } catch { }
+                                        }
                                     }
                                 });
                                 return (IntPtr)1;
@@ -410,7 +424,21 @@ public sealed class MouseKeyboardHookService : IDisposable
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<InputStruct>());
     }
 
-    private bool IsInventorMainWindowForeground() => GetForegroundWindow() == _inventorMainHwnd;
+    private bool IsInventorMainWindowForeground()
+    {
+        IntPtr fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero || fg != _inventorMainHwnd) return false;
+        if (IsIconic(fg)) return false;
+
+        GetWindowThreadProcessId(fg, out uint fgPid);
+        if (fgPid == 0 || fgPid != _inventorPid) return false;
+
+        // If our own S-Key Quick Bar is currently visible, never intercept keys meant for its search box
+        if (_activeSBar is not null && !_activeSBar.IsDisposed && _activeSBar.Visible)
+            return false;
+
+        return true;
+    }
 
     private bool IsInventorGraphicsViewportUnderCursor(PointStruct pt)
     {
@@ -452,9 +480,29 @@ public sealed class MouseKeyboardHookService : IDisposable
     {
         try
         {
+            // Query thread 0 (actual global foreground thread) so keys in Notepad/other apps or modal dialogs are NEVER intercepted
             var gti = new GuiThreadInfo { cbSize = Marshal.SizeOf<GuiThreadInfo>() };
-            if (!GetGUIThreadInfo(_inventorThreadId, ref gti) || gti.hwndFocus == IntPtr.Zero)
+            if (!GetGUIThreadInfo(0, ref gti))
+                return true;
+
+            // Active window on the foreground thread MUST belong to Inventor.exe
+            if (gti.hwndActive != IntPtr.Zero)
+            {
+                GetWindowThreadProcessId(gti.hwndActive, out uint activePid);
+                if (activePid != _inventorPid)
+                    return true;
+            }
+
+            // Any blinking text caret means the user is typing in a text/search/dimension input
+            if (gti.hwndCaret != IntPtr.Zero)
+                return true;
+
+            if (gti.hwndFocus == IntPtr.Zero)
                 return false;
+
+            GetWindowThreadProcessId(gti.hwndFocus, out uint focusPid);
+            if (focusPid != _inventorPid)
+                return true;
 
             var sb = new StringBuilder(128);
             GetClassName(gti.hwndFocus, sb, sb.Capacity);
@@ -462,11 +510,16 @@ public sealed class MouseKeyboardHookService : IDisposable
             return cls.Contains("Edit", StringComparison.OrdinalIgnoreCase) ||
                    cls.Contains("Combo", StringComparison.OrdinalIgnoreCase) ||
                    cls.Contains("RichEdit", StringComparison.OrdinalIgnoreCase) ||
-                   cls.Contains("TextBox", StringComparison.OrdinalIgnoreCase);
+                   cls.Contains("TextBox", StringComparison.OrdinalIgnoreCase) ||
+                   cls.Contains("Scintilla", StringComparison.OrdinalIgnoreCase) ||
+                   cls.Contains("HwndWrapper", StringComparison.OrdinalIgnoreCase) ||
+                   cls.Contains("Chrome", StringComparison.OrdinalIgnoreCase) ||
+                   cls.Contains("WebView", StringComparison.OrdinalIgnoreCase) ||
+                   cls.Contains("DirectUI", StringComparison.OrdinalIgnoreCase);
         }
         catch
         {
-            return false;
+            return true;
         }
     }
 
